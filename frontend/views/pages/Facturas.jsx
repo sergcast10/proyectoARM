@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { vistaPreviaPDF, listaFacturas } from '../../api/facturas';
+import { vistaPreviaPDF, listaFacturas } from "@/api/facturas";
 import FacturaModal from '../components/FacturaModal';
 import VistaPreviaModal from '../components/VistaPreviaModal';
 import { motion as Motion } from 'framer-motion';
+import { buttonAdd, trhead, tbody, thlist, trlist, tdlist, table, variantButton,backdropEfect, generarVariantes, variantList, divButtontd, Icon } from '../../public/TailwindsTablas';
+import { PlusIcon} from '@heroicons/react/24/solid';
+import VistaIcon from '../src/assets/icons/VistaPrevia.svg?react';
+import PdfIcon from '../src/assets/icons/archivoPdf.svg?react';
+import ExcelIcon from '../src/assets/icons/archivoExcel.svg?react';
 
 export default function Facturas() {
   const [facturas, setFacturas] = useState([]);
@@ -91,58 +96,50 @@ export default function Facturas() {
       <h1 className="text-2xl font-bold mb-4">📑 Facturas Emitidas</h1>
 
       <div className="flex justify-between items-center mb-4">
-        <Motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setIsModalOpen(true)} className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-          + Crear Factura
+        <Motion.button  variants={variantButton} onClick={() => setIsModalOpen(true)} className= {buttonAdd}>
+           <PlusIcon className={Icon} />
         </Motion.button>
       </div>
 
       <FacturaModal isOpen={isModalOpen} onClose={handleModalClose} loading={loading} />
 
-      <div className="overflow-x-auto shadow rounded-lg border border-gray-200 dark:border-gray-700">
-        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-          <thead className="bg-gradient-to-r from-blue-600 to-cyan-600 text-white text-sm">
+      <VistaPreviaModal visible={showPreviewModal} onClose={() => { setShowPreviewModal(false); if (previewUrl) window.URL.revokeObjectURL(previewUrl); setPreviewUrl(null);}}
+       previewUrl={previewUrl} tipo={tipoArchivo}/>
+     <div className="overflow-x-auto shadow rounded-lg border border-gray-200 dark:border-gray-700"></div>
+        <table className= {table}>
+          <thead className= {trhead}>
             <tr>
-              <th className="px-4 py-3 text-left font-semibold uppercase tracking-wider">Cliente</th>
-              <th className="px-4 py-3 text-left font-semibold uppercase tracking-wider">RFC</th>
-              <th className="px-4 py-3 text-left font-semibold uppercase tracking-wider">Serie/Folio</th>
-              <th className="px-4 py-3 text-left font-semibold uppercase tracking-wider">Fecha Emisión</th>
-              <th className="px-4 py-3 text-left font-semibold uppercase tracking-wider">Acciones</th>
+              <th className={thlist}>Cliente</th>
+              <th className={thlist}>RFC</th>
+              <th className={thlist}>Serie/Folio</th>
+              <th className={thlist}>Fecha Emisión</th>
+              <th className={thlist}></th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-100 dark:bg-zinc-900 dark:divide-gray-800">
-            {facturas.map((factura) => (
-              <tr key={factura._id} className="hover:bg-gray-50 dark:hover:bg-zinc-800 transition">
-                <td className="px-4 py-3">{factura.clienteNumero}</td>
-                <td className="px-4 py-3">{factura.rfc}</td>
-                <td className="px-4 py-3">{`${factura.serie}-${factura.folio}`}</td>
-                <td className="px-4 py-3">{new Date(factura.fechaEmision).toLocaleDateString()}</td>
-                <td className="px-4 py-3 space-x-2">
-                  <button onClick={() => descargarArchivo(factura._id, 'pdf')} className="text-blue-600 hover:underline">
-                    📄 PDF
-                  </button>
-                  <button onClick={() => descargarArchivo(factura._id, 'excel')} className="text-green-600 hover:underline">
-                    📊 Excel
-                  </button>
-                  <button onClick={() => verFactura(factura._id, 'pdf')} className="text-purple-600 hover:underline">
-                    👁️ Vista previa
-                  </button>
+          <tbody className={tbody} variant={variantList}> 
+            {facturas.map((factura, index) => (
+              <Motion.tr key={factura._id} {...generarVariantes(index)}  className={trlist} variants={backdropEfect}>
+                <td className={tdlist}>{factura.clienteNumero}</td> 
+                <td className={tdlist}>{factura.rfc}</td>
+                <td className={tdlist}>{`${factura.serie}-${factura.folio}`}</td>
+                <td className={tdlist}>{new Date(factura.fechaEmision).toLocaleDateString()}</td>
+                <td className={tdlist}>
+                  <div className={divButtontd}>
+                  <Motion.button onClick={() => descargarArchivo(factura._id, 'pdf')} variants={variantButton} className= {buttonAdd}>
+                    <PdfIcon className={Icon}/>
+                  </Motion.button>
+                  <Motion.button onClick={() => descargarArchivo(factura._id, 'excel')} variants={variantButton} className= {buttonAdd}>
+                    <ExcelIcon className={Icon} />
+                  </Motion.button>
+                  <Motion.button onClick={() => verFactura(factura._id, 'pdf')} variants={variantButton} className= {buttonAdd}>
+                   <VistaIcon className={Icon} />
+                  </Motion.button>
+                 </div>
                 </td>
-              </tr>
+              </Motion.tr>
             ))}
           </tbody>
         </table>
-      </div>
-
-      <VistaPreviaModal
-        visible={showPreviewModal}
-        onClose={() => {
-          setShowPreviewModal(false);
-          if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-          setPreviewUrl(null);
-        }}
-        previewUrl={previewUrl}
-        tipo={tipoArchivo}
-      />
     </div>
   );
 }

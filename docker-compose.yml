@@ -1,0 +1,104 @@
+services:
+
+  frontend:
+    container_name: dashboard-frontend
+    build: ./frontend
+    ports:
+      - "${PORT_FRONTEND}:${PORT_FRONTEND}"  # 5200:5200
+    environment:
+      - VIRTUAL_HOST=${URL_FRONTEND}         # frontend.via-salud.localhost
+      - VIRTUAL_PORT=${PORT_FRONTEND}        # 5200
+    networks:
+      - dashboard_net
+      - proxy_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:${PORT_FRONTEND} || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  backend:
+    container_name: dashboard-backend
+    env_file:
+      - ./backend/.env.production
+    build: ./backend
+    environment:
+      - VIRTUAL_HOST=${URL_BACKEND}          # via-salud.localhost
+      - VIRTUAL_PORT=${PORT_BACKEND}         # 3000
+      - MONGO_URI=${MONGO_URI}               # mongodb://mongo:27017/dashboardDB
+    ports:
+      - "${PORT_BACKEND}:${PORT_BACKEND}"    # 3000:3000
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    networks:
+      - dashboard_net
+      - proxy_net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost ${PORT_BACKEND} || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy
+    container_name: nginx_proxy
+    ports:
+      - "${NGINX_PORT}:443"                   # 80:443
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+    restart: unless-stopped
+    networks:
+      - dashboard_net
+      - proxy_net
+
+  mongo:
+    build:
+      context: ./infra/mongo
+      dockerfile: Dockerfile.mongo
+    container_name: mongo_dashboard
+    ports:
+      - "${MONGO_URI_PORT}:${MONGO_URI_PORT}"  # 27017:27017
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=dashboardDB
+    restart: unless-stopped
+    networks:
+      - dashboard_net
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --eval 'db.adminCommand(\"ping\")' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  mongo-express:
+    image: mongo-express
+    container_name: dashboard-mongo-express
+    environment:
+      - ME_CONFIG_MONGODB_SERVER=mongo
+      - ME_CONFIG_MONGODB_PORT=${MONGO_URI_PORT}  # 27017
+      - ME_CONFIG_MONGODB_ENABLE_ADMIN=true
+      - VIRTUAL_HOST=mongo.via-salud.localhost
+      - VIRTUAL_PORT=8081
+    ports:
+      - "8081:8081"  # ✅ Expuesto para diagnóstico y trazabilidad
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - dashboard_net
+      - proxy_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8081 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  mongo_data:
+
+networks:
+  dashboard_net:
+  proxy_net:

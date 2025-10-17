@@ -1,6 +1,6 @@
 // src/components/Layout.jsx
 import { useState } from 'react';
-import Sidebar from '@/components/Sidebar';
+import Sidebar from '@/views/components/Sidebar';
 import { Outlet } from 'react-router-dom';
 
 export default function Layout({ children })  {

@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-const API = import.meta.env.VITE_API_URL;
-
-export const listarMedicos = () => axios.get(`${API}/medicos`);
-export const crearMedico = (data) => axios.post(`${API}/medicos`, data);
-export const actualizarMedico = (id, data) => axios.put(`${API}/medicos/${id}`, data);
-export const eliminarMedico = (id) => axios.delete(`${API}/medicos/${id}`);
+const API = "http://localhost:3000/api";
+const axiosInstance = axios.create({baseURL: API,withCredentials: true});
+export const listarMedicos = () => axiosInstance.get(`/medicos`);
+export const crearMedico = (data) => axiosInstance.post(`/medicos`, data);
+export const actualizarMedico = (id, data) => axiosInstance.put(`/medicos/${id}`, data);
+export const eliminarMedico = (id) => axiosInstance.delete(`/medicos/${id}`);

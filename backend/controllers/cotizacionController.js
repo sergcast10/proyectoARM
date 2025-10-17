@@ -11,8 +11,7 @@ const formatDate = (date) => {
   });
 };
 
-// 🧾 Generar PDF del ticket
-const generarCotizacionPDF = async (cotizacion) => {
+const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}) => {
   return new Promise((resolve) => {
     const doc = new PDFDocument({ margin: 40 });
     const buffers = [];
@@ -20,48 +19,34 @@ const generarCotizacionPDF = async (cotizacion) => {
     doc.on('data', buffers.push.bind(buffers));
     doc.on('end', () => resolve(Buffer.concat(buffers)));
 
-    // ✅ Logo
-    const fs = require('fs');
+    // ✅ Logo institucional
     const logoPath = path.join(__dirname, '..', 'images', 'viasalud.jpg');
-
     if (fs.existsSync(logoPath)) {
-      // Posición fija en la esquina superior izquierda
-      doc.image(logoPath, 40, 40, {
-        width: 120, // ajusta según el tamaño real del logo
-        height: 120  // opcional si quieres forzar proporción
-      });
-    
-      // Mueve el cursor hacia abajo para evitar que el texto se mezcle
-      doc.moveDown();
-      doc.moveDown();
-      doc.moveDown();
-      doc.moveDown();
-      doc.moveDown(); // puedes repetir esto si el logo es más alto
+      doc.image(logoPath, 40, 40, { width: 120, height: 120 });
+      doc.moveDown(5);
     }
-    
 
-
-    // Encabezado institucional
+    // Encabezado
     doc.fontSize(14).text('VÍA SALUD CENTRO MÉDICO Y LABORATORIO', { align: 'center' });
     doc.fontSize(12).text('LABORATORIO DE ANÁLISIS CLÍNICOS Y ESPECIALIZADOS', { align: 'center' });
     doc.moveDown();
-    doc.fontSize(13).text('Cotización de Servicios Médicos', { align: 'center' });
+    doc.fontSize(13).text('Estudio Médico', { align: 'center' });
     doc.moveDown();
 
     // Datos generales
     doc.fontSize(11);
     doc.text(`Fecha de Cotización: ${formatDate(cotizacion.fechaCotizacion)}`);
-    doc.text(`Fecha de Vencimiento: ${formatDate(cotizacion.fechaVencimiento)}`);
-    doc.text(`Fecha del Paciente: ${formatDate(cotizacion.fechaPaciente)}`);
-    doc.text(`Cliente: ${cotizacion.cliente}`);
-    doc.text(`Paciente: ${cotizacion.paciente}`);
-    doc.text(`Médico: ${cotizacion.medico}`);
+
+    doc.text(`Cliente: ${cotizacion.cliente || cotizacion.clientes?.[0] || 'N/A'}`);
+    doc.text(`Paciente: ${cotizacion.paciente || cotizacion.pacientes?.[0] || 'N/A'}`);
+    doc.text(`Médico: ${cotizacion.medico || cotizacion.medicos?.[0] || 'N/A'}`);
+    if (cotizacion.medio) doc.text(`Medio: ${cotizacion.medio}`);
+    if (cotizacion.usuario) doc.text(`Usuario: ${cotizacion.usuario}`);
     doc.moveDown();
 
     // Tabla de servicios
     doc.fontSize(11).text('Servicios:', { underline: true });
     doc.moveDown();
-
     doc.font('Helvetica-Bold');
     doc.text('Servicio', 50, doc.y, { continued: true });
     doc.text('Precio Unitario', 250, doc.y, { continued: true });
@@ -69,48 +54,40 @@ const generarCotizacionPDF = async (cotizacion) => {
     doc.font('Helvetica');
 
     cotizacion.productos.forEach((p) => {
-      doc.text(p.servicio, 50, doc.y, { continued: true });
-      doc.text(`$${p.precioUnitario.toFixed(2)}`, 250, doc.y, { continued: true });
-      doc.text(`$${p.total.toFixed(2)}`, 400);
+      const nombreServicio = p.servicio || serviciosMapeados[p.servicio_id] || 'Servicio desconocido';
+      doc.text(nombreServicio, 50, doc.y, { continued: true });
+      doc.text(`$${parseFloat(p.precioUnitario).toFixed(2)}`, 250, doc.y, { continued: true });
+      doc.text(`$${parseFloat(p.total).toFixed(2)}`, 400);
     });
 
     doc.moveDown();
 
     // Totales
     doc.text(`Subtotal: $${cotizacion.subtotales.toFixed(2)}`, { align: 'right' });
+    if (cotizacion.descuento && cotizacion.descuento > 0) 
+    {
+      doc.text(`Descuento: $${cotizacion.descuento.toFixed(2)}`, { align: 'right' });
+    }
     doc.text(`IVA: $${cotizacion.iva.toFixed(2)}`, { align: 'right' });
     doc.text(`Total: $${cotizacion.total.toFixed(2)}`, { align: 'right' });
     doc.moveDown();
 
-
-        // Texto institucional debajo de la firma
+    // Firma institucional
     doc.fontSize(14).font('Helvetica-Bold').text('_______________________________', { align: 'center' });
     doc.fontSize(14).font('Helvetica-Bold').text(`${cotizacion.cliente}`, { align: 'center' });
     doc.text('SOCIO COMERCIAL', { align: 'center' });
-    doc.moveDown();
-    doc.moveDown();
+    doc.moveDown(2);
 
     const firmaPath = path.join(__dirname, '..', 'images', 'firma.png');
-
-    if (fs.existsSync(firmaPath)) 
-    {
-      const imageWidth = 250; // Ajusta según el tamaño real de tu firma
+    if (fs.existsSync(firmaPath)) {
+      const imageWidth = 250;
       const pageWidth = doc.page.width;
       const x = (pageWidth - imageWidth) / 2;
-    
-      doc.image(firmaPath, x, doc.y, {
-        width: imageWidth
-      });
+      doc.image(firmaPath, x, doc.y, { width: imageWidth });
       doc.moveDown();
     }
 
-
-
     doc.end();
-    
-
-
-
   });
 };
 
@@ -157,8 +134,6 @@ exports.listarPacientesPorCliente = async (req, res) => {
     res.status(500).json({ error: 'Error al obtener pacientes' });
   }
 };
-
-
 
 // 📋 Listar cotizaciones
 exports.listarCotizaciones = async (req, res) => {
@@ -212,10 +187,13 @@ exports.descargarPDF = async (req, res) => {
 
 // ✏️ Actualizar cotización
 exports.actualizarCotizacion = async (req, res) => {
-  try {
+  try 
+  {
     const cotizacionActualizada = await Cotizacion.findByIdAndUpdate(req.params.id, req.body, { new: true });
     res.json(cotizacionActualizada);
-  } catch (error) {
+  }
+  catch (error)
+  {
     res.status(400).json({ error: 'Error al actualizar cotización' });
   }
 };
@@ -232,13 +210,11 @@ exports.eliminarCotizacion = async (req, res) => {
     res.status(400).json({ error: 'Error al eliminar cotización' });
   }
 };
-// 👁️ Vista previa del ticket
-// Función para generar el texto del ticket
-
 
 // 📄 Crear cotización con PDF y ticket
 exports.crearCotizacion = async (req, res) => {
-  try {
+  try 
+  {
     const nuevaCotizacion = new Cotizacion(req.body);
 
     // Generar PDF
@@ -253,7 +229,9 @@ exports.crearCotizacion = async (req, res) => {
 
     await nuevaCotizacion.save();
     res.status(201).json({ message: 'Cotización creada exitosamente' });
-  } catch (error) {
+  } 
+  catch (error) 
+  {
     console.error('Error al guardar cotización:', error);
     res.status(500).json({ error: 'Error al generar cotización' });
   }

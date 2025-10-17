@@ -8,7 +8,6 @@ const clienteController = require('../controllers/clienteController');
 const cotizacionController = require('../controllers/cotizacionController');
 const medicoController = require('../controllers/medicoController');
 const logRouter = require('./logRoutes');
-
 // Rutas para usuarios
 router.get('/usuarios', usuarioController.obtenerUsuarios);
 router.post('/usuarios', usuarioController.crearUsuario);

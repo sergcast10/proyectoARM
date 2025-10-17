@@ -1,11 +1,32 @@
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { clienteSchema } from '../../validators/clienteValidator';
+import { clienteSchema } from '../../validators/ClienteValidator';
 import { crearCliente, actualizarCliente } from '../../api/clientes';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import Swal from 'sweetalert2';
+import { useState } from 'react';
+import { toast } from 'react-hot-toast';
+ 
+ 
+import {
+  input,
+  select,
+  buttonAdd,
+  buttonDelete,
+  alertError,
+  variantButton,
+  formVariants,
+  form,
+  VariantModalCompletoInterno,
+  VariantModalCompletoExterno,
+  divModalExterno,
+  divModalInterno,
+  trhead,tbody ,trlist,tdlist,table, thlist,generarVariantes, variantList,
+  Icon
+} from '../../public/TailwindsTablas';
 
+import { TrashIcon, PencilSquareIcon,XMarkIcon,CheckIcon, PlusIcon } from '@heroicons/react/24/solid';
 export default function ClienteModal({ isOpen, onClose, cliente, modoEliminar = false }) {
   const {
     register,
@@ -29,6 +50,14 @@ export default function ClienteModal({ isOpen, onClose, cliente, modoEliminar = 
     }
   });
 
+const [serviciosCliente, setServiciosCliente] = useState([]);
+const [servicioNuevo, setServicioNuevo] = useState({
+  servicio_id: '',
+  nombre: '',
+  precio: 0,
+  medico: '',
+});
+  
   useEffect(() => {
     if (isOpen) {
       if (cliente) {
@@ -55,22 +84,7 @@ export default function ClienteModal({ isOpen, onClose, cliente, modoEliminar = 
     }
   }, [isOpen, cliente, reset]);
 
-  const formVariants = {
-    hidden: { opacity: 0, y: 10 },
-    visible: { opacity: 1, y: 0, transition: { delay: 0.2 } }
-  };
 
-  const backdropVariants = {
-    initial: { opacity: 0 },
-    animate: { opacity: 1 },
-    exit: { opacity: 0 }
-  };
-
-  const modalVariants = {
-    initial: { scale: 0.9, opacity: 0 },
-    animate: { scale: 1, opacity: 1, transition: { duration: 0.3 } },
-    exit: { scale: 0.9, opacity: 0 }
-  };
 
   const capturarCliente = async (data) => {
     const clienteData = { 
@@ -101,94 +115,147 @@ export default function ClienteModal({ isOpen, onClose, cliente, modoEliminar = 
     }
   };
 
- 
+const agregarServicioCliente = () => {
+  if (!servicioNuevo.nombre || servicioNuevo.precio <= 0) {
+    toast.error('Completa nombre y precio');
+    return;
+  }
+
+  setServiciosCliente([...serviciosCliente, servicioNuevo]);
+  setServicioNuevo({
+    servicio_id: '',
+    nombre: '',
+    precio: 0,
+    medico: ''
+  });
+};
+
+const eliminarServicio = (index) => {
+  const actualizados = [...serviciosCliente];
+  actualizados.splice(index, 1);
+  setServiciosCliente(actualizados);
+};
+
+
+const editarServicio = (index) => {
+  const servicio = serviciosCliente[index];
+  const nuevoPrecio = prompt(`Nuevo precio para ${servicio.nombre}`, servicio.precio);
+  const nuevoDescuento = prompt(`Nuevo descuento (%)`, servicio.descuento);
+
+  if (nuevoPrecio !== null && nuevoDescuento !== null) {
+    const actualizados = [...serviciosCliente];
+    actualizados[index] = {
+      ...servicio,
+      precio: parseFloat(nuevoPrecio),
+    };
+    setServiciosCliente(actualizados);
+  }
+};
 
   if (!isOpen) return null;
 
   return (
     <AnimatePresence>
-      <Motion.div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50" variants={backdropVariants} initial="initial" animate="animate" exit="exit" onClick={onClose}>
-        <Motion.div className="bg-white dark:bg-zinc-900 p-6 rounded-lg w-full max-w-3xl shadow-lg mx-4" variants={modalVariants} onClick={(e) => e.stopPropagation()}>
+      <Motion.div className={divModalExterno} variants={VariantModalCompletoExterno} initial="initial" animate="animate" exit="exit" onClick={onClose}>
+
+        <Motion.div className= {divModalInterno} variants={VariantModalCompletoInterno} onClick={(e) => e.stopPropagation()}>
+          <Motion.button type="button" onClick={onClose} className={buttonDelete} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
+               <XMarkIcon className="h-5 w-5 text-white" />
+            </Motion.button>
           <h2 className="text-xl font-bold mb-4">
             {modoEliminar ? 'Eliminar Cliente' : cliente ? 'Editar Cliente' : 'Registrar Cliente'}
           </h2>
+            <Motion.form onSubmit={handleSubmit(capturarCliente)} className={form} variants={formVariants} initial="hidden" animate="visible">
+              {/* Campos principales */}
+              {[
+                { name: 'nombre', placeholder: 'Nombre completo' },
+                { name: 'email', placeholder: 'correo@ejemplo.com' },
+                { name: 'telefono', placeholder: '8671234567' },
+                { name: 'direccion', placeholder: 'Calle, número, ciudad...' },
+                { name: 'rfc', placeholder: 'RFC del cliente' }
+              ].map(({ name, placeholder }) => (
+                <div key={name}>
+                  <input {...register(name)} placeholder={placeholder} className={input} />
+                  {errors[name] && <p className={alertError}>{errors[name].message}</p>}
+                </div>
+              ))}
 
-  
-            <Motion.form onSubmit={handleSubmit(capturarCliente)} className="space-y-4" variants={formVariants} initial="hidden" animate="visible">
-              {/* Identidad */}
-              <div>
-                <label className="block text-sm font-semibold mb-1">Nombre</label>
-                <input {...register('nombre')} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Nombre completo"/>
-                {errors.nombre && <p className="text-red-500 text-sm mt-1">{errors.nombre.message}</p>}
-              </div>
-
-              {/* Contacto */}
-              <div>
-                <label className="block text-sm font-semibold mb-1">Email</label>
-                <input {...register('email')} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="correo@ejemplo.com"
-                />
-                {errors.email && <p className="text-red-500 text-sm mt-1">{errors.email.message}</p>}
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold mb-1">Teléfono</label>
-                <input {...register('telefono')} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="8671234567"/>
-                {errors.telefono && <p className="text-red-500 text-sm mt-1">{errors.telefono.message}</p>}
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold mb-1">Dirección</label>
-                <input  {...register('direccion')}  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"  placeholder="Calle, número, ciudad..."/>
-                {errors.direccion && <p className="text-red-500 text-sm mt-1">{errors.direccion.message}</p>}
-              </div>
-
-              {/* Facturación */}
-              <div>
-                <label className="block text-sm font-semibold mb-1">RFC</label>
-                <input  {...register('rfc')}  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"  placeholder="RFC del cliente"/>
-                {errors.rfc && <p className="text-red-500 text-sm mt-1">{errors.rfc.message}</p>}
-              </div>
-
+              {/* Selects */}
               <div>
                 <label className="block text-sm font-semibold mb-1">Tipo de pago</label>
-                <select  {...register('tipoPago')}  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <select {...register('tipoPago')} className={select}>
                   <option value="">Selecciona tipo</option>
                   <option value="Efectivo">Efectivo</option>
                   <option value="Transferencia">Transferencia</option>
                   <option value="Tarjeta">Tarjeta</option>
                   <option value="Otro">Otro</option>
                 </select>
-                {errors.tipoPago && <p className="text-red-500 text-sm mt-1">{errors.tipoPago.message}</p>}
+                {errors.tipoPago && <p className={alertError}>{errors.tipoPago.message}</p>}
               </div>
-
+            
               <div>
                 <label className="block text-sm font-semibold mb-1">Método de envío</label>
-                <select {...register('metodoEnvio')} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <select {...register('metodoEnvio')} className={select}>
                   <option value="">Selecciona método</option>
                   <option value="avion">Avión</option>
                   <option value="logistica">Logística</option>
                   <option value="correo">Correo</option>
                 </select>
-                {errors.metodoEnvio && <p className="text-red-500 text-sm mt-1">{errors.metodoEnvio.message}</p>}
+                {errors.metodoEnvio && <p className={alertError}>{errors.metodoEnvio.message}</p>}
               </div>
-
-              <div className="flex items-center gap-2 mt-2">
-                <input type="checkbox" {...register('ocultarTicket')} className="h-4 w-4"/>
+            
+              {/* Checkbox */}
+              <div className="col-span-2 flex items-center gap-2 mt-2">
+                <input type="checkbox" {...register('ocultarTicket')} className="h-4 w-4" />
                 <label className="text-sm text-gray-700">Ocultar ticket</label>
-                {errors.ocultarTicket && <p className="text-red-500 text-sm mt-1">{errors.ocultarTicket.message}</p>}
+                {errors.ocultarTicket && <p className={alertError}>{errors.ocultarTicket.message}</p>}
               </div>
-
+            
+              {/* Servicios */}
+              <div className="border-t my-4 col-span-2">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <input type="text" placeholder="Nombre del servicio" value={servicioNuevo.nombre} onChange={(e) => setServicioNuevo({ ...servicioNuevo, nombre: e.target.value })} className={input}/>
+                  <input type="number" placeholder="Precio" value={servicioNuevo.precio} onChange={(e) => setServicioNuevo({ ...servicioNuevo, precio: parseFloat(e.target.value) })} className={input}/>
+                  <input type="text" placeholder="Entidad (opcional)" value={servicioNuevo.entidad} onChange={(e) => setServicioNuevo({ ...servicioNuevo, entidad: e.target.value })} className={input}/>
+                  <Motion.button type="button" onClick={agregarServicioCliente} className={buttonAdd}  variants={variantButton}>
+                     <PlusIcon className={Icon} />
+                  </Motion.button>
+                </div>
+              </div>
+            
+              {/* Tabla */}
+              <table className= {table}>
+                <thead className= {trhead}>
+                  <tr>
+                    <th className={thlist}>Servicio</th>
+                    <th className={thlist}>Precio</th>
+                    <th className={thlist}>Medico que aplica</th>
+                    <th className={thlist}>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className= {tbody} variant = {variantList} >
+                  {serviciosCliente.map((s, index) => (
+                    <tr key={s._id}  {...generarVariantes(index)} className={trlist}>
+                      <td className={tdlist}>{s.nombre}</td>
+                      <td className={tdlist}>${s.precio.toFixed(2)}</td>
+                      <td className={tdlist}>{s.entidad || '—'}</td>
+                      <td className={tdlist}>
+                        <button onClick={() => editarServicio(s)} className={buttonAdd}>Editar</button>
+                        <button onClick={() => eliminarServicio(s)} className={buttonDelete}>Eliminar</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+                
               {/* Botones */}
-              <div className="flex justify-end gap-2 mt-6">
-                <button type="button" onClick={onClose} className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400">
-                  Cancelar
-                </button>
-                <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50" disabled={isSubmitting}>
+              <div className="col-span-2 flex justify-end gap-2 mt-6">
+
+                <Motion.button type="submit" className={buttonAdd} disabled={isSubmitting} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
                   {isSubmitting ? 'Guardando...' : cliente ? 'Actualizar' : 'Guardar'}
-                </button>
+                </Motion.button>
               </div>
             </Motion.form>
- 
         </Motion.div>
       </Motion.div>
     </AnimatePresence>

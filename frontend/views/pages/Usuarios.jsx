@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import {listaUsuarios, eliminarUsuario } from "../../api/usuarios";
+import {listaUsuarios, eliminarUsuario } from "@/api/usuarios";
 import UsuarioModal from "../components/UsuarioModal";
 import { motion as Motion  } from 'framer-motion';
 import Swal from 'sweetalert2';
 import { toast } from 'react-toastify';
+import { buttonAdd, buttonDelete, buttonEdit, trhead, tbody, thlist, trlist, tdlist, table, variantButton, generarVariantes, divButtontd,variantList ,Icon } from '../../public/TailwindsTablas';
+import { TrashIcon, PencilSquareIcon,XMarkIcon,CheckIcon, PlusIcon } from '@heroicons/react/24/solid';
 export default function ListaUsuarios() {
   const [usuarios, setUsuarios] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  // const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
-  // const [usuarioEliminar, setUsuarioEliminar] = useState(null);
+ 
   const [loading, setLoading] = useState(false);
   const [usuarioSeleccionado, setUsuarioSeleccionado] = useState(null);
   async function cargarUsuarios() {
@@ -33,31 +34,11 @@ export default function ListaUsuarios() {
   cargarUsuarios();
   }, []);
   
-function generarVariantes(index = 0) {
-  return {
-    initial: { opacity: 0, y: 10 },
-    animate: { opacity: 1, y: 0 },
-    exit: { opacity: 0, y: -10 },
-    transition: {
-      delay: index * 0.05,
-      duration: 0.3,
-      ease: 'easeOut'
-    }
-  };
-}
-    
-  const variantbutton = {
-    whileHover:{ scale: 1.05}, 
-    whileTap:{ scale: 0.95 },
-    transition:{ type: 'spring', stiffness: 400, damping: 17 }
-  }
-
     const mostrarPacienteModalSeleccionado = (usuario) => {
     setUsuarioSeleccionado(usuario);
     setIsModalOpen(true);
   }
   
- 
   const handleModalClose = () => {
     setIsModalOpen(false);
     setUsuarioSeleccionado(null);
@@ -98,9 +79,8 @@ function generarVariantes(index = 0) {
     <div className="shadow rounded-lg border border-gray-200">
       <h2 className="text-2xl font-bold mb-4">Usuarios registrados</h2>
       <div className="flex justify-start mb-4">
-       <Motion.button  {...variantbutton} onClick={() => { setIsModalOpen(true)}}
-       usuario={usuarioSeleccionado} className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-          + Nuevo usuario
+       <Motion.button   variant={variantButton} onClick={() => { setIsModalOpen(true)}} usuario={usuarioSeleccionado} className={buttonAdd}>
+          <PlusIcon className={Icon} />
         </Motion.button>
       </div>
 
@@ -108,35 +88,34 @@ function generarVariantes(index = 0) {
        <UsuarioModal  isOpen={isModalOpen} onClose={handleModalClose}  usuario={usuarioSeleccionado} loading={loading}/>
         {/* Tabla de usuarios */}
        {loading ? (<p className="text-gray-500">Cargando usuarios...</p>) : (
-          <table className="min-w-full divide-y divide-gray-200 shadow rounded-lg border border-gray-200">
-            <thead className="bg-gradient-to-r from-blue-600 to-cyan-600 text-white text-sm uppercase tracking-wider font-bold">
+          <table className={table}>
+            <thead className={trhead}>
               <tr>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Nombre</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Nickname</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Email</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Rol</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Fecha de creación</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Activo</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Acciones</th>
+                <th className={thlist}>Nombre</th>
+                <th className={thlist}>Nickname</th>
+                <th className={thlist}>Email</th>
+                <th className={thlist}>Rol</th>
+                <th className={thlist}>Fecha de creación</th>
+                <th className={thlist}>Activo</th>
+                <th className={thlist}></th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-100">
+            <tbody className={tbody} variant = {variantList} >
                {usuarios.map((usuario, index) => (
-               <Motion.tr  key={usuario.idUsuario}  {...generarVariantes(index)}  className="hover:bg-gray-50 transition text-center">
-                  <td className="px-6 py-3 text-left font-semibold uppercase tracking-wider">{usuario.nombre}</td>
-                  <td className="px-6 py-3 text-left font-semibold uppercase tracking-wider">{usuario.nickname}</td>
-                  <td className="px-6 py-3 text-left font-semibold uppercase tracking-wider">{usuario.email}</td>
-                  <td className="px-6 py-3 text-left font-semibold uppercase tracking-wider ">{usuario.rol}</td>
-                  <td className="px-6 py-3 text-left font-semibold uppercase tracking-wider">{new Date(usuario.createdAt).toLocaleString()}</td>
-                  <td className="px-6 py-3 text-left font-semibold uppercase tracking-wider">{usuario.activo ? '✅' : '❌'}</td>
-                  <td className="text-center">
-                        <div className="flex justify-center gap-2">
-                          <Motion.button variants={variantbutton}  onClick={() =>  { mostrarPacienteModalSeleccionado(usuario); }} className="bg-yellow-400 text-white px-4 py-2 rounded hover:bg-yellow-700">
-                            Editar
+               <Motion.tr  key={usuario.idUsuario}    variants={variantList}   {...generarVariantes(index)} layout="position" className={trlist}>
+                  <td className={tdlist}>{usuario.nombre}</td>
+                  <td className={tdlist}>{usuario.nickname}</td>
+                  <td className={tdlist}>{usuario.email}</td>
+                  <td className={tdlist}>{usuario.rol}</td>
+                  <td className={tdlist}>{new Date(usuario.createdAt).toLocaleString()}</td>
+                  <td className={tdlist}>{usuario.activo ? '✅' : '❌'}</td>
+                  <td className={tdlist}>
+                        <div className={divButtontd}>
+                          <Motion.button  variants={variantButton} onClick={() => {mostrarPacienteModalSeleccionado(usuario);}}  className={buttonEdit}>
+                          <PencilSquareIcon className= {Icon}/>
                           </Motion.button>
-
-                          <Motion.button variants={variantbutton} onClick={() => {  eliminarUsuarioBoton(usuario); }} className="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
-                            Eliminar
+                          <Motion.button variants={variantButton} onClick={() => eliminarUsuarioBoton(usuario)} className={buttonDelete}>
+                          <TrashIcon className= {Icon}/>
                           </Motion.button>
                         </div>
                   </td>

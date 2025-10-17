@@ -4,6 +4,8 @@ import ClienteModal from '../components/ClienteModal';
 import { motion as Motion } from 'framer-motion';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
+import { buttonAdd, buttonDelete, buttonEdit, trhead, tbody, thlist, trlist, tdlist, table, variantButton, generarVariantes, divButtontd,variantList,Icon } from '../../public/TailwindsTablas';
+import { TrashIcon, PencilSquareIcon,XMarkIcon,CheckIcon, PlusIcon } from '@heroicons/react/24/solid';
 export default function Clientes() {
   // Nuevo estado para la lista de clientes
   const [clientes, setClientes] = useState([]);
@@ -34,14 +36,7 @@ export default function Clientes() {
   useEffect(() => {
     cargarClientes();
   }, []);
-  
-  const variantList = {
-    initial: { opacity: 0, y: 10 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.5, delay: 0 * 0.05 },
-    index: 0
-  };
-
+ 
   const handleModalClose = () => {
     setIsModalOpen(false);
     setClienteSeleccionado(null);
@@ -90,40 +85,40 @@ const eliminarClienteBoton = async (cliente) => {
     <div className="shadow rounded-lg border border-gray-200">
       <h1 className="text-2xl font-bold">Clientes</h1>
       <div className="flex justify-start mb-4">
-            <Motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setIsModalOpen(true)} className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-          + Nuevo Cliente
+            <Motion.button  variant={variantButton} onClick={() => setIsModalOpen(true)}  className = {buttonAdd}>
+                <PlusIcon className={Icon} />
         </Motion.button>
       </div>
 
       <ClienteModal isOpen={isModalOpen} onClose={handleModalClose} cliente = {clienteSeleccionado} loading={loading}/>
  
             {/* Tabla de clientes */}
-      {loading ? (<p className="text-gray-500">Cargando clientes...</p>) : (
-        <table className="min-w-full divide-y divide-gray-200 shadow rounded-lg border border-gray-200">
-          <thead className="bg-gradient-to-r from-blue-600 to-cyan-600 text-white text-sm uppercase tracking-wider">
+   
+        <table className={table}>
+          <thead className={trhead}>
             <tr>
-              <th className="px-6 py-3 text-left font-bold">Nombre</th>
-              <th className="px-6 py-3 text-left font-bold">Email</th>
-              <th className="px-6 py-3 text-left font-bold">Teléfono</th>
-              <th className="px-6 py-3 text-left font-bold">Método de envío</th>
-              <th className="px-6 py-3 text-left font-bold">Acciones</th>
+              <th className={thlist}>Nombre</th>
+              <th className={thlist}>Email</th>
+              <th className={thlist}>Teléfono</th>
+              <th className={thlist}>Método de envío</th>
+              <th className={thlist}></th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-100" variant = {variantList} initial="initial" animate="animate">
-            {clientes.map((cliente) => (
-              <Motion.tr  key={cliente._id}  className="hover:bg-gray-50 transition text-center overflow-hidden">
-                <td className="px-2 py-1">{cliente.nombre}</td>
-                <td className="px-2 py-1">{cliente.email}</td>
-                <td className="px-2 py-1">{cliente.telefono}</td>
-                <td className="px-2 py-1">{cliente.metodoEnvio}</td>
-                <td className="text-center">
-                    <div className="flex justify-center gap-2">
-                      <Motion.button whileHover={{ scale: 1.05, backgroundColor: '#facc15' }} whileTap={{ scale: 0.95 }} onClick={() => mostrarClienteModalSeleccionado(cliente)} className="bg-yellow-400 text-white px-4 py-2 rounded hover:bg-yellow-700">
-                        Editar
+          <tbody className={tbody} variant = {variantList} >
+            {clientes.map((cliente, index) => (
+              <Motion.tr  key={cliente._id}   {...generarVariantes(index)} className={trlist}>
+                <td className={tdlist}>{cliente.nombre}</td>
+                <td className={tdlist}>{cliente.email}</td>
+                <td className={tdlist}>{cliente.telefono}</td>
+                <td className={tdlist}>{cliente.metodoEnvio}</td>
+                <td className={tdlist}>
+                    <div className={divButtontd} >
+                      <Motion.button variant={variantButton} onClick={() => mostrarClienteModalSeleccionado(cliente)} className={buttonEdit}>
+                      <PencilSquareIcon className="h-5 w-5 text-white" />
                       </Motion.button>
                       
-                      <Motion.button whileHover={{ scale: 1.05, backgroundColor: '#dc2626' }} whileTap={{ scale: 0.95 }} onClick={() => eliminarClienteBoton(cliente)} className="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
-                        Eliminar
+                      <Motion.button variant={variantButton} onClick={() => eliminarClienteBoton(cliente)} className={buttonDelete}>
+                         <TrashIcon className="h-5 w-5 text-white" />
                       </Motion.button>
                     </div>
                 </td>
@@ -131,9 +126,6 @@ const eliminarClienteBoton = async (cliente) => {
             ))}
           </tbody>
         </table>
-      )}
-
-
     </div>
   );
 }

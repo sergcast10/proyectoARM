@@ -53,8 +53,8 @@ export default function LoginUsuario() {
     const res = await login(form);
 
     // ✅ Guardar token y nickname si el login fue exitoso
-    localStorage.setItem('token', res.data.token);
-    localStorage.setItem('nickname', res.data.nickname);
+    localStorage.setItem('token', res.token);
+    localStorage.setItem('nickname', res.nickname);
 
     navigate('/home');
   } 

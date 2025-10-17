@@ -1,39 +1,19 @@
 import { useEffect, useState } from 'react';
 import ModalPaciente from "../components/PacienteModal";
-import { listaPacientes, eliminarPaciente } from '../../api/paciente';
+import { listaPacientes, eliminarPaciente } from '@/api/paciente';
 import { motion as Motion } from 'framer-motion';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
+import { buttonAdd, buttonDelete, buttonEdit, trhead, tbody, thlist, trlist, tdlist, table, variantButton,divButtontd,generarVariantes,variantList,Icon } from '../../public/TailwindsTablas';
+import { TrashIcon, PencilSquareIcon,XMarkIcon,CheckIcon, PlusIcon } from '@heroicons/react/24/solid';
 
 export default function PacientesPage() {
   const [pacientes, setPacientes] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pacienteSeleccionado, setPacienteSeleccionado] = useState(null);
+ 
 
-  function generarVariantes(index = 0) {
-  return {
-    initial: { opacity: 0, y: 10 },
-    animate: { opacity: 1, y: 0 },
-    exit: { opacity: 0, y: -10 },
-    transition: {
-      delay: index * 0.05,
-      duration: 0.3,
-      ease: 'easeOut'
-    }
-  };
-}
-
-  const varianttrans = {
-     initial:{ opacity: 0, y: 10 }, 
-     animate:{ opacity: 1, y: 0 }, 
-     transition:{ delay: 0 * 0.05 }
-  };
-
-  const variantButton = {
-    whileHover:{ scale: 1.05 },
-     whileTap:{ scale: 0.95 }
-  };
   const CargarPacientes = async () => {
     setLoading(true);
     try {
@@ -95,50 +75,48 @@ export default function PacientesPage() {
       <h1 className="text-2xl font-bold mb-4">Pacientes</h1>
 
       <div className="flex justify-between items-center mb-4">
-        <Motion.button  variants={variantButton} onClick={() => setIsModalOpen(true)} className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-          + Nuevo Paciente
+        <Motion.button  variants={variantButton} onClick={() => setIsModalOpen(true)}  className = {buttonAdd}>
+            <PlusIcon className={Icon} />
         </Motion.button>
       </div>
 
       <ModalPaciente isOpen={isModalOpen} onClose={handleModalClose} paciente={pacienteSeleccionado} loading={loading}/>
 
       <div className="shadow rounded-lg border border-gray-200">
-        {loading ? (
-          <p className="text-center text-gray-500">Cargando pacientes...</p>
-        ) : (
-          <table className="min-w-full divide-y divide-gray-200 shadow rounded-lg border border-gray-200">
-            <thead className="bg-gradient-to-r from-blue-600 to-cyan-600 text-white text-sm uppercase tracking-wider font-bold">
+
+          <table className={table}>
+            <thead  className={trhead}>
               <tr>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Nombre</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Cliente</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Email</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Teléfono</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Género</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Fecha Nac.</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Padre o Tutor</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Ofertas</th>
-                <th className="px-6 py-3 text-left font-semibold uppercase tracking-wider">Acciones</th>
+                <th className={thlist}>Nombre</th>
+                <th className={thlist}>Cliente</th>
+                <th className={thlist}>Email</th>
+                <th className={thlist}>Teléfono</th>
+                <th className={thlist}>Género</th>
+                <th className={thlist}>Fecha Nac.</th>
+                <th className={thlist}>Padre o Tutor</th>
+                <th className={thlist}>Ofertas</th>
+                <th className={thlist}></th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-100">
+            <tbody className= {tbody} variant = {variantList}>
               {pacientes.map((paciente, index) => (
-                <Motion.tr key={paciente._id} {...generarVariantes(index)}  variants={varianttrans} className="hover:bg-gray-50 transition text-center">
-                  <td>{paciente.nombre}</td>
-                  <td>{paciente.cliente?.nombre || 'Cliente eliminado'}</td>
-                  <td>{paciente.email}</td>
-                  <td>{paciente.telefono}</td>
-                  <td>{paciente.genero}</td>
-                  <td>{new Date(paciente.fechaNacimiento).toLocaleDateString()}</td>
-                  <td>{paciente.padreTutor}</td>
-                  <td>{paciente.ofertas ? 'Sí' : 'No'}</td>
-                  <td className="text-center">
-                    <div className="flex justify-center gap-2">
-                      <Motion.button  variants={variantButton} onClick={() => mostrarPacienteModalSeleccionado(paciente)} className="bg-yellow-400 text-white px-4 py-2 rounded hover:bg-yellow-700">
-                        Editar
+                <Motion.tr key={paciente._id} {...generarVariantes(index)} layout="position" className={trlist}>
+                  <td className={tdlist}>{paciente.nombre}</td>
+                  <td className={tdlist}>{paciente.cliente?.nombre || 'Cliente eliminado'}</td>
+                  <td className={tdlist}>{paciente.email}</td>
+                  <td className={tdlist}>{paciente.telefono}</td>
+                  <td className={tdlist}>{paciente.genero}</td>
+                  <td className={tdlist}>{new Date(paciente.fechaNacimiento).toLocaleDateString()}</td>
+                  <td className={tdlist}>{paciente.padreTutor}</td>
+                  <td className={tdlist}>{paciente.ofertas ? 'Sí' : 'No'}</td>
+                  <td className={tdlist}>
+                    <div  className={divButtontd} >
+                      <Motion.button  variants={variantButton} onClick={() => mostrarPacienteModalSeleccionado(paciente)}  className = {buttonEdit}>
+                        <PencilSquareIcon className={Icon} />
                       </Motion.button>
 
-                      <Motion.button  variants={variantButton} onClick={() => eliminarPacienteBoton(paciente)} className="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
-                        Eliminar
+                      <Motion.button  variants={variantButton} onClick={() => eliminarPacienteBoton(paciente)} className = {buttonDelete}>
+                        <TrashIcon className={Icon} />
                       </Motion.button>
                     </div>
                   </td>
@@ -146,7 +124,7 @@ export default function PacientesPage() {
               ))}
             </tbody>
           </table>
-        )}
+        
       </div>
     </div>
   );

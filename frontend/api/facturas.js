@@ -1,13 +1,14 @@
 import axios from 'axios';
 
-const API = import.meta.env.VITE_API_URL;
+const API = "http://localhost:3000/api";
+const axiosInstance = axios.create({baseURL: API,withCredentials: true
+});
+export const listaFacturas = () => axiosInstance.get("/facturas");
+export const crearFactura = (data) => axiosInstance.post(`/facturas`, data);
+export const actualizarFactura = (id, data) => axiosInstance.put(`/facturas/${id}`, data);
+export const eliminarFactura = (id) => axiosInstance.delete(`/facturas/${id}`);
+export const descargarPDF = (id) => axiosInstance.get(`/facturas/${id}/pdf`, { responseType: 'blob' });
 
-export const listaFacturas = () => axios.get(`${API}/facturas`);
-export const crearFactura = (data) => axios.post(`${API}/facturas`, data);
-export const actualizarFactura = (id, data) => axios.put(`${API}/facturas/${id}`, data);
-export const eliminarFactura = (id) => axios.delete(`${API}/facturas/${id}`);
-export const descargarPDF = (id) => axios.get(`${API}/facturas/${id}/pdf`, { responseType: 'blob' });
-
-export const descargarExcel = (id) => axios.get(`${API}/facturas/${id}/excel`, { responseType: 'blob' });
+export const descargarExcel = (id) => axiosInstance.get(`/facturas/${id}/excel`, { responseType: 'blob' });
 export const vistaPreviaPDF = (id, tipo = 'pdf', config = {}) =>
-  axios.get(`${API}/facturas/vistaprevia/${id}?tipo=${tipo}`, { responseType: 'blob',...config,});
+  axiosInstance.get(`/facturas/vistaprevia/${id}?tipo=${tipo}`, { responseType: 'blob',...config,});

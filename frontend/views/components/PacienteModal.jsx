@@ -8,7 +8,22 @@ import { CKEditor } from '@ckeditor/ckeditor5-react';
 import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import Swal from 'sweetalert2';
- 
+import { XMarkIcon, TrashIcon, PlusIcon } from '@heroicons/react/24/solid';
+ import {
+  VariantModalCompletoInterno,
+  VariantModalCompletoExterno,
+  divModalInterno,
+  divModalExterno,
+  input,
+  select,
+  buttonAdd,
+  variantButton,
+  formVariants,Icon,
+  buttonDelete,
+  alertError,
+  form
+} from '../../public/TailwindsTablas';
+
 export default function PacienteModal({ isOpen, onClose, paciente}) {
   const { register, handleSubmit, setValue, watch,formState: { errors }} = useForm({
     resolver: zodResolver(pacienteSchema),
@@ -32,30 +47,7 @@ export default function PacienteModal({ isOpen, onClose, paciente}) {
   const [edad, setEdad] = useState('');
   const comentarios = watch('comentarios');
   
-    const backdropVariants = {
-    hidden: { opacity: 0 },
-    visible: { opacity: 1 },
-    exit: { opacity: 0 }
-  };
-
-  const modalVariants = {
-    hidden: { scale: 0.8, opacity: 0, y: -30 },
-    visible: {
-      scale: 1, opacity: 1, y: 0,
-      transition: { type: 'spring', stiffness: 300, damping: 25 }
-    },
-    exit: { scale: 0.8, opacity: 0, y: -30 }
-  };
-
-  const formVariants = {
-    hidden: { opacity: 0, y: 10 },
-    visible: { opacity: 1, y: 0, transition: { delay: 0.2 } }
-  };
-
-  const buttonVariants = {
-    hover: { scale: 1.05 },
-    tap: { scale: 0.95 }
-  };
+ 
 const capturarPaciente = async (data) => {
   console.log('Submit ejecutado');
   console.log('Datos capturados:', data);
@@ -159,16 +151,22 @@ useEffect(() => {
 useEffect(() => {
   if (isOpen && paciente && clientes.length > 0) {
     Object.entries(paciente).forEach(([key, value]) => {
-      if (key === 'fechaNacimiento') {
+      if (key === 'fechaNacimiento') 
+      {
         const fecha = new Date(value).toISOString().split('T')[0];
         setValue(key, fecha);
         const edadCalculada = calcularEdad(fecha);
         setEdad(edadCalculada);
-      } else if (key === 'cliente') {
+      } 
+      else if (key === 'cliente') 
+      {
         const clienteId = value?.id || value;
         const existe = clientes.some((c) => c._id === clienteId);
         if (existe) setValue('clienteId', clienteId);
-      } else {
+      } 
+      
+      else 
+      {
         setValue(key, value);
       }
     });
@@ -179,62 +177,73 @@ useEffect(() => {
 
 return (
   <AnimatePresence>
-    <Motion.div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50" variants={backdropVariants}>
-      <Motion.div className="bg-white dark:bg-zinc-900 p-6 rounded-lg w-full max-w-xl shadow-lg"variants={modalVariants}>
-        <h2 className="text-xl font-bold mb-4">
-          {paciente ? 'Editar Paciente' : 'Registrar Paciente'}
-        </h2>
-
-        <Motion.form onSubmit={handleSubmit(capturarPaciente)} className="grid grid-cols-1 md:grid-cols-2 gap-4" variants={formVariants}  >
+    <Motion.div className={divModalExterno} variants={VariantModalCompletoExterno} initial="initial" animate="animate" exit="exit" onClick={onClose}>
+      <Motion.div className={divModalInterno} variants={VariantModalCompletoInterno} onClick={(e) => e.stopPropagation()}>
+        <Motion.button type="button" onClick={onClose} className={buttonDelete} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
+          <XMarkIcon className= {Icon}/>
+        </Motion.button>
+        <h2 className="text-xl font-bold mb-4">{paciente ? 'Editar Paciente' : 'Registrar Paciente'}</h2>
+        <Motion.form onSubmit={handleSubmit(capturarPaciente)}  className={form} variants={formVariants} initial="hidden" animate="visible">
           {/* Cliente */}
           <div className="col-span-2">
-            <select {...register('clienteId')} className="w-full border p-2 mb-2" required>
+            <label className="block text-sm font-semibold mb-1">Cliente</label>
+            <select {...register('clienteId')} className={select} required>
               <option value="">Seleccione un cliente</option>
               {clientes.map((c) => (
                 <option key={c._id} value={c._id}>{c.nombre}</option>
               ))}
             </select>
-            {errors.clienteId && <p className="text-red-600 text-sm">{errors.clienteId.message}</p>}
+            {errors.clienteId && <p className={alertError}>{errors.clienteId.message}</p>}
           </div>
             
-          {/* Nombre y Apellido */}
-          <input {...register('nombre')} placeholder="Nombre" className="input" />
-          <input {...register('apellido')} placeholder="Apellido" className="input" />
-          {errors.nombre && <p className="text-red-600 text-sm col-span-2">{errors.nombre.message}</p>}
-          {errors.apellido && <p className="text-red-600 text-sm col-span-2">{errors.apellido.message}</p>}
-            
-          {/* Género y Fecha de nacimiento */}
-          <select {...register('genero')} className="input">
-            <option value="">Selecciona género</option>
-            <option value="Masculino">Masculino</option>
-            <option value="Femenino">Femenino</option>
-            <option value="Otro">Otro</option>
-          </select>
-          <input type="number" value={isNaN(edad) ? '' : edad} onChange={(e) => {
-              const nuevaEdad = parseInt(e.target.value);
-              if (!isNaN(nuevaEdad)) 
-              {
-                setEdad(nuevaEdad);
-                const hoy = new Date();
-                const fechaNacimiento = new Date(hoy.getFullYear() - nuevaEdad, hoy.getMonth(), hoy.getDate());
-                setValue('fechaNacimiento', fechaNacimiento.toISOString().split('T')[0]);
-              }}}/>
-          <input type="date" {...register('fechaNacimiento')} className="input" />
-          {errors.fechaNacimiento && <p className="text-red-600 text-sm col-span-2">{errors.fechaNacimiento.message}</p>}
+          {/* Campos principales */}
+          {[
+            { name: 'nombre', placeholder: 'Nombre' },
+            { name: 'apellido', placeholder: 'Apellido' },
+            { name: 'telefono', placeholder: 'Teléfono' },
+            { name: 'direccion', placeholder: 'Dirección' },
+            { name: 'email', placeholder: 'Email', type: 'email' },
+            { name: 'padreTutor', placeholder: 'Padre/Tutor' }
+          ].map(({ name, placeholder, type = 'text' }) => (
+            <div key={name}>
+              <input {...register(name)} placeholder={placeholder} type={type} className={input} />
+              {errors[name] && <p className={alertError}>{errors[name].message}</p>}
+            </div>
+          ))}
         
-          {/* Teléfono y Dirección */}
-          <input {...register('telefono')} placeholder="Teléfono" className="input" />
-          <div className="col-span-2 grid grid-cols-1 md:grid-cols-3 gap-2">
-            <input {...register('direccion')} placeholder="dirrecion" className="input" />
+          {/* Género */}
+          <div>
+            <label className="block text-sm font-semibold mb-1">Género</label>
+            <select {...register('genero')} className={select}>
+              <option value="">Selecciona género</option>
+              <option value="Masculino">Masculino</option>
+              <option value="Femenino">Femenino</option>
+              <option value="Otro">Otro</option>
+            </select>
+            {errors.genero && <p className={alertError}>{errors.genero.message}</p>}
           </div>
-          {errors.direccion && <p className="text-red-600 text-sm col-span-2">{errors.direccion.message}</p>}
         
-          {/* Email y Padre/Tutor */}
-          <input type="email" {...register('email')} placeholder="Email" className="input" />
-          <input {...register('padreTutor')} placeholder="Padre/Tutor" className="input" />
-          {errors.email && <p className="text-red-600 text-sm col-span-2">{errors.email.message}</p>}
-          {errors.padreTutor && <p className="text-red-600 text-sm col-span-2">{errors.padreTutor.message}</p>}
-        
+          {/* Edad */}
+          <div>
+            <label className="block text-sm font-semibold mb-1">Edad</label>
+            <input type="number" value={isNaN(edad) ? '' : edad} placeholder="Edad" onChange={(e) => {
+                const nuevaEdad = parseInt(e.target.value);
+                if (!isNaN(nuevaEdad)) 
+                {
+                  setEdad(nuevaEdad);
+                  const hoy = new Date();
+                  const fechaNacimiento = new Date(hoy.getFullYear() - nuevaEdad, hoy.getMonth(), hoy.getDate());
+                  setValue('fechaNacimiento', fechaNacimiento.toISOString().split('T')[0]);
+                }}}className={input}/>
+          </div>
+              
+          {/* Fecha de nacimiento */}
+          <div>
+            <label className="block text-sm font-semibold mb-1">Fecha de nacimiento</label>
+            <input type="date" {...register('fechaNacimiento')} className={input} />
+            {errors.fechaNacimiento && <p className={alertError}>{errors.fechaNacimiento.message}</p>}
+          </div>
+              
           {/* Comentarios */}
           <div className="col-span-2">
             <label className="block text-sm font-medium text-gray-700 mb-1">Comentarios</label>
@@ -246,27 +255,27 @@ return (
                   toolbar: ['bold', 'italic', 'link', 'blockQuote', 'undo', 'redo'],
                   placeholder: 'Escribe observaciones, síntomas, notas clínicas...'
                 }}
-                onChange={(event, editor) => {  const data = editor.getData();  setValue('comentarios', data);}}/>
-                {errors.comentarios && (<p className="text-red-600 text-sm">{errors.comentarios.message}</p>
-              )}
+                onChange={(event, editor) => {
+                  const data = editor.getData();
+                  setValue('comentarios', data);
+                }}
+              />
+              {errors.comentarios && <p className={alertError}>{errors.comentarios.message}</p>}
             </div>
           </div>
-            
+              
           {/* Ofertas */}
           <div className="col-span-2 flex items-center gap-2 mt-2">
             <input type="checkbox" {...register('ofertas')} className="h-4 w-4" />
             <label className="text-sm text-gray-700">Recibir ofertas o promociones</label>
-            {errors.ofertas && <p className="text-red-500 text-sm">{errors.ofertas.message}</p>}
+            {errors.ofertas && <p className={alertError}>{errors.ofertas.message}</p>}
           </div>
-            
+              
           {/* Botones */}
           <div className="col-span-2 flex justify-end gap-2 mt-4">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400">
-              Cancelar
-            </button>
-                <Motion.button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700" variants={buttonVariants} >
-                  Guardar
-                </Motion.button>
+            <Motion.button type="submit" className={buttonAdd} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
+              Guardar
+            </Motion.button>
           </div>
         </Motion.form>
       </Motion.div>
