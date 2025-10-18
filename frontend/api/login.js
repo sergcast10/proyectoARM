@@ -1,10 +1,4 @@
-import axios from 'axios';
-
-// 👇 baseURL se toma del .env
-const axiosInstance = axios.create({
-  baseURL: "http://localhost:3000/api",
-  withCredentials: true
-});
+import axiosInstance from "./axiosInstance";
 
 export const login = async (credentials) => {
   try {

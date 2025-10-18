@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import {listaUsuarios, eliminarUsuario } from "@/api/usuarios";
+import {listaUsuarios, eliminarUsuario } from "../../api/usuarios";
 import UsuarioModal from "../components/UsuarioModal";
 import { motion as Motion  } from 'framer-motion';
 import Swal from 'sweetalert2';

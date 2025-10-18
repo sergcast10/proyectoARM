@@ -1,7 +1,4 @@
-import axios from 'axios';
-
-const API = "http://localhost:3000/api";
-const axiosInstance = axios.create({baseURL: API,withCredentials: true});
+import axiosInstance from "./axiosInstance";
 
 export const listaClientes = () => axiosInstance.get("/clientes");
 export const crearCliente = (data) => axiosInstance.post(`/clientes`, data);

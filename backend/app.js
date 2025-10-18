@@ -2,6 +2,8 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const session = require('express-session');
 const rutas = require('./routes/Routes');
+const cors = require('cors');
+
 require('dotenv').config();
 
 const app = express();
@@ -28,6 +30,14 @@ const allowedOrigins = [
   process.env.FRONTEND_PRODUCTION_ORIGIN
 ].filter(Boolean);
 
+app.use(cors({
+  origin: 'http://localhost:5000',
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-requested-by'],
+  credentials: true
+}));
+
+
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (allowedOrigins.includes(origin)) {
@@ -40,6 +50,9 @@ app.use((req, res, next) => {
   next();
 });
 
+app.get('/cors-check', (req, res) => {
+  res.json({ mensaje: 'CORS funcionando' });
+});
 // ✅ Healthcheck
 app.get('/health', (req, res) => {
   res.status(200).send('🩺 Backend operativo');

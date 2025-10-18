@@ -1,11 +1,11 @@
+import { PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid';
+import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { listarMedicos, eliminarMedico } from '../../api/medicos';
-import MedicoModal from '../components/MedicoModal';
-import { motion as Motion, AnimatePresence } from 'framer-motion';
-import { buttonAdd, buttonDelete, buttonEdit, trhead, tbody, thlist, trlist, tdlist, table, variantButton, divButtontd, generarVariantes, variantList,backdropEfect, Icon } from '../../public/TailwindsTablas';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
-import { TrashIcon, PencilSquareIcon,PlusIcon } from '@heroicons/react/24/solid';
+import { eliminarMedico, listarMedicos } from '../../api/medicos';
+import { backdropEfect, buttonAdd, buttonDelete, buttonEdit, divButtontd, generarVariantes, Icon, table, tbody, tdlist, thlist, trhead, trlist, variantButton, variantList } from '../../public/TailwindsTablas';
+import MedicoModal from '../components/MedicoModal';
 export default function Medicos() {
   const [medicos, setMedicos] = useState([]);
   const [loading, setLoading] = useState(false);

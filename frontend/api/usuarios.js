@@ -1,9 +1,4 @@
-import axios from 'axios';
-
-const API = "http://localhost:3000/api";
-
-const axiosInstance = axios.create({baseURL: API,withCredentials: true});
-
+import axiosInstance from "./axiosInstance";
 // ✅ Autenticación institucional
 export const iniciarSesion = async (credenciales) => {
   try {

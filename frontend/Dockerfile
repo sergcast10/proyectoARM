@@ -1,28 +1,48 @@
-# Etapa 1: Build con Node.js 22
-FROM node:22-alpine AS builder
+# 🧱 Etapa 1: Build del frontend con Vite
+FROM node:20 AS builder
 
 WORKDIR /app
 
-# Copiar dependencias y limpiar entorno
-COPY package*.json ./
-RUN rm -rf node_modules package-lock.json && npm install
+# ✅ Copia lockfile y dependencias
+COPY ./package*.json ./
+RUN npm ci --prefer-offline
 
-# Copiar el resto del código y compilar
-COPY . .
-RUN rm -rf node_modules package-lock.json && npm install && npm run build
+# ✅ Copia el resto del código
+COPY . ./
 
-# Etapa 2: Servir con Nginx
-FROM nginx:stable-alpine
+# ✅ Build en modo producción con Vite
+RUN npm run build
 
-# ✅ Instala curl para que el healthcheck funcione (opcional)
-RUN apk add --no-cache curl
-RUN apk add --no-cache netcat-openbsd
+# 🧱 Etapa 2: Imagen final con servidor estático
+FROM node:20 AS runner
 
-# Copia la configuración de Nginx
-COPY nginx.conf /etc/nginx/nginx.conf
+WORKDIR /app
 
-# ✅ Copia el build generado por Vite
-COPY --from=builder /app/dist /usr/share/nginx/html
+# ✅ Instala servidor estático
+RUN npm install -g serve
+
+# ✅ Copia solo el build generado
+COPY --from=builder /app/dist ./dist
+
+# ✅ Limpieza defensiva
+RUN rm -rf /app/node_modules
 
 EXPOSE 5200
-CMD ["nginx", "-g", "daemon off;"]
+
+# ✅ Comando de arranque
+CMD ["serve", "dist"]
+
+# --- Etapa comentada: producción con Nginx ---
+# FROM nginx:stable-alpine AS prod
+
+# # ✅ Instala herramientas para healthcheck
+# RUN apk add --no-cache curl netcat-openbsd
+
+# # ✅ Copia configuración de Nginx
+# COPY nginx.conf /etc/nginx/nginx.conf
+
+# # ✅ Copia el build generado por Vite
+# COPY --from=dev /app/dist /usr/share/nginx/html
+
+# EXPOSE 80
+# CMD ["nginx", "-g", "daemon off;"]

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
-import ModalPaciente from "../components/PacienteModal";
-import { listaPacientes, eliminarPaciente } from '@/api/paciente';
+import { PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid';
 import { motion as Motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
-import { buttonAdd, buttonDelete, buttonEdit, trhead, tbody, thlist, trlist, tdlist, table, variantButton,divButtontd,generarVariantes,variantList,Icon } from '../../public/TailwindsTablas';
-import { TrashIcon, PencilSquareIcon,XMarkIcon,CheckIcon, PlusIcon } from '@heroicons/react/24/solid';
+import { eliminarPaciente, listaPacientes } from '../../api/paciente';
+import { buttonAdd, buttonDelete, buttonEdit, divButtontd, generarVariantes, Icon, table, tbody, tdlist, thlist, trhead, trlist, variantButton, variantList } from '../../public/TailwindsTablas';
+import ModalPaciente from "../components/PacienteModal";
 
 export default function PacientesPage() {
   const [pacientes, setPacientes] = useState([]);

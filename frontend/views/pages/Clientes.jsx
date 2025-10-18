@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
-import { listaClientes, eliminarCliente } from '../../api/clientes';
-import ClienteModal from '../components/ClienteModal';
+import { PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid';
 import { motion as Motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
-import { buttonAdd, buttonDelete, buttonEdit, trhead, tbody, thlist, trlist, tdlist, table, variantButton, generarVariantes, divButtontd,variantList,Icon } from '../../public/TailwindsTablas';
-import { TrashIcon, PencilSquareIcon,XMarkIcon,CheckIcon, PlusIcon } from '@heroicons/react/24/solid';
+import { eliminarCliente, listaClientes } from '../../api/clientes';
+import { buttonAdd, buttonDelete, buttonEdit, divButtontd, generarVariantes, Icon, table, tbody, tdlist, thlist, trhead, trlist, variantButton, variantList } from '../../public/TailwindsTablas';
+import ClienteModal from '../components/ClienteModal';
 export default function Clientes() {
   // Nuevo estado para la lista de clientes
   const [clientes, setClientes] = useState([]);
@@ -34,8 +34,11 @@ export default function Clientes() {
   };
 
   useEffect(() => {
-    cargarClientes();
+    listaClientes()
+      .then(res => setClientes(res.data))
+      .catch(err => console.error("Error cargando clientes:", err));
   }, []);
+
  
   const handleModalClose = () => {
     setIsModalOpen(false);
@@ -100,29 +103,38 @@ const eliminarClienteBoton = async (cliente) => {
               <th className={thlist}>Nombre</th>
               <th className={thlist}>Email</th>
               <th className={thlist}>Teléfono</th>
+              <th className={thlist}>RFC</th>
               <th className={thlist}>Método de envío</th>
+              <th className={thlist}>Tipo de pago</th>
+              <th className={thlist}>CFDI</th>
+              <th className={thlist}>Ticket</th>
+              <th className={thlist}>Activo</th>
               <th className={thlist}></th>
             </tr>
           </thead>
-          <tbody className={tbody} variant = {variantList} >
+          <tbody className={tbody} variant={variantList}>
             {clientes.map((cliente, index) => (
-              <Motion.tr  key={cliente._id}   {...generarVariantes(index)} className={trlist}>
+              <Motion.tr key={cliente._id} {...generarVariantes(index)} className={trlist}>
                 <td className={tdlist}>{cliente.nombre}</td>
                 <td className={tdlist}>{cliente.email}</td>
                 <td className={tdlist}>{cliente.telefono}</td>
+                <td className={tdlist}>{cliente.rfc}</td>
                 <td className={tdlist}>{cliente.metodoEnvio}</td>
+                <td className={tdlist}>{cliente.tipoPago}</td>
+                <td className={tdlist}>{cliente.cfdi}</td>
+                <td className={tdlist}>{cliente.ticket}</td>
+                <td className={tdlist}>{cliente.activo ? '✅' : '❌'}</td>
                 <td className={tdlist}>
-                    <div className={divButtontd} >
-                      <Motion.button variant={variantButton} onClick={() => mostrarClienteModalSeleccionado(cliente)} className={buttonEdit}>
+                  <div className={divButtontd}>
+                    <Motion.button variant={variantButton} onClick={() => mostrarClienteModalSeleccionado(cliente)} className={buttonEdit}>
                       <PencilSquareIcon className="h-5 w-5 text-white" />
-                      </Motion.button>
-                      
-                      <Motion.button variant={variantButton} onClick={() => eliminarClienteBoton(cliente)} className={buttonDelete}>
-                         <TrashIcon className="h-5 w-5 text-white" />
-                      </Motion.button>
-                    </div>
+                    </Motion.button>
+                    <Motion.button variant={variantButton} onClick={() => eliminarClienteBoton(cliente)} className={buttonDelete}>
+                      <TrashIcon className="h-5 w-5 text-white" />
+                    </Motion.button>
+                  </div>
                 </td>
-              </Motion.tr>  
+              </Motion.tr>
             ))}
           </tbody>
         </table>

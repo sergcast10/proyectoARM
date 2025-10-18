@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
-import { listarCotizaciones, eliminarCotizacion, vistaPreviaPDF  } from '@/api/cotizaciones';
-import VistaPreviaModal from '../components/VistaPreviaModal';
-import CotizacionModal from '../components/CotizacionModal';
+import { PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid';
 import { motion as Motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
-import { buttonAdd, buttonDelete, buttonEdit, trhead, tbody, thlist, trlist, tdlist, table, variantButton, generarVariantes ,Icon } from '../../public/TailwindsTablas';
-import { TrashIcon, PencilSquareIcon,XMarkIcon,CheckIcon, PlusIcon } from '@heroicons/react/24/solid';
-import  VistaPrevia  from '../src/assets/icons/VistaPrevia.svg?react';
+import { eliminarCotizacion, listarCotizaciones, vistaPreviaPDF } from '../../api/cotizaciones';
+import { buttonAdd, buttonDelete, buttonEdit, generarVariantes, Icon, table, tbody, tdlist, thlist, trhead, trlist, variantButton } from '../../public/TailwindsTablas';
+import CotizacionModal from '../components/CotizacionModal';
+import VistaPreviaModal from '../components/VistaPreviaModal';
+import VistaPrevia from '../src/assets/icons/VistaPrevia.svg?react';
 
 export default function Cotizaciones() {
   const [cotizaciones, setCotizaciones] = useState([]);

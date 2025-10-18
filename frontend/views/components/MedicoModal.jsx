@@ -1,20 +1,23 @@
-import { useEffect } from 'react';
-import { motion as Motion, AnimatePresence } from 'framer-motion';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { medicoValidator } from '../../validators/MedicoValidator';
-import { crearMedico, actualizarMedico } from '../../api/medicos';
-import {
-  VariantModalCompletoInterno,
-  VariantModalCompletoExterno,
-  divModalInterno,
-  divModalExterno,
-  input,
-  buttonAdd,
-  formVariants,
-  variantButton, alertError, Icon, buttonDelete
-} from '../../public/TailwindsTablas';
 import { XMarkIcon } from '@heroicons/react/24/solid';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { AnimatePresence, motion as Motion } from 'framer-motion';
+import { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { actualizarMedico, crearMedico } from '../../api/medicos';
+import {
+  Icon,
+  VariantModalCompletoExterno,
+  VariantModalCompletoInterno,
+  alertError,
+  buttonAdd,
+  buttonDelete,
+  divModalExterno,
+  divModalInterno,
+  formVariants,
+  input,
+  variantButton
+} from '../../public/TailwindsTablas';
+import { medicoValidator } from '../../validators/MedicoValidator';
 export default function MedicoModal({ isOpen, onClose, medico }) {
   const {
     register,
@@ -69,6 +72,9 @@ export default function MedicoModal({ isOpen, onClose, medico }) {
       {isOpen && (
         <Motion.div className={divModalExterno} variants={VariantModalCompletoExterno} initial="hidden" animate="visible" exit="exit">
           <Motion.div className={divModalInterno} variants={VariantModalCompletoInterno} initial="hidden" animate="visible" exit="exit">
+              <Motion.button onClick={onClose} className= {buttonDelete} variants={variantButton}>
+                <XMarkIcon className={Icon} />
+              </Motion.button>
             <h2 className="text-xl font-bold mb-4 text-center">
               {medico ? 'Editar Médico' : 'Registrar Médico'}
             </h2>
@@ -87,9 +93,7 @@ export default function MedicoModal({ isOpen, onClose, medico }) {
               ))}
 
               <div className="col-span-2 flex justify-end gap-2 mt-4">
-              <Motion.button onClick={onClose} className= {buttonDelete} variants={variantButton}>
-                <XMarkIcon className={Icon} />
-              </Motion.button>
+
                 <Motion.button type="submit" className={buttonAdd} disabled={isSubmitting} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
                   {isSubmitting ? (
                     <span className="flex items-center gap-2">

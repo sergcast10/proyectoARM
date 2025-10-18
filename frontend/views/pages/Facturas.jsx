@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { vistaPreviaPDF, listaFacturas } from "@/api/facturas";
+import { listaFacturas, vistaPreviaPDF } from "../../api/facturas";
 import FacturaModal from '../components/FacturaModal';
 import VistaPreviaModal from '../components/VistaPreviaModal';
 import { motion as Motion } from 'framer-motion';

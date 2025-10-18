@@ -2,15 +2,24 @@ services:
 
   frontend:
     container_name: dashboard-frontend
-    build: ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
     ports:
       - "${PORT_FRONTEND}:${PORT_FRONTEND}"  # 5200:5200
+    # ✅ Carga de entorno institucional
+    env_file:
+      - ./frontend/.env.production
     environment:
-      - VIRTUAL_HOST=${URL_FRONTEND}         # frontend.via-salud.localhost
-      - VIRTUAL_PORT=${PORT_FRONTEND}        # 5200
+      - VITE_API_URL=${VITE_API_URL}
+      - VITE_PORT=${PORT_FRONTEND}
+
+    # ✅ Red única para comunicación interna
     networks:
       - dashboard_net
-      - proxy_net
+
+    # ✅ Healthcheck defensivo
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:${PORT_FRONTEND} || exit 1"]
       interval: 30s
@@ -19,77 +28,97 @@ services:
 
   backend:
     container_name: dashboard-backend
+    build: ./backend
+
+    # ✅ Carga de entorno institucional
     env_file:
       - ./backend/.env.production
-    build: ./backend
+
+    # ✅ Variables necesarias para conexión a Mongo
     environment:
-      - VIRTUAL_HOST=${URL_BACKEND}          # via-salud.localhost
-      - VIRTUAL_PORT=${PORT_BACKEND}         # 3000
-      - MONGO_URI=${MONGO_URI}               # mongodb://mongo:27017/dashboardDB
+      - MONGO_URI=${MONGO_URI}  # mongodb://mongo:27017/dashboardDB
+      - PORT=${PORT_BACKEND}
+      - MONGO_URI=${MONGO_URI}
+      - JWT_SECRET=${JWT_SECRET}
+
+    # ✅ Exposición directa del puerto backend
     ports:
-      - "${PORT_BACKEND}:${PORT_BACKEND}"    # 3000:3000
+      - "${PORT_BACKEND}:${PORT_BACKEND}"  # 3000:3000
+
+    # ✅ Reinicio automático en caso de fallo
     restart: unless-stopped
+
+    # ✅ Dependencia directa de Mongo
     depends_on:
       - mongo
+
+    # ✅ Red única para comunicación interna
     networks:
       - dashboard_net
-      - proxy_net
+
+    # ✅ Healthcheck defensivo
     healthcheck:
       test: ["CMD-SHELL", "nc -z localhost ${PORT_BACKEND} || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
 
-  nginx-proxy:
-    image: nginxproxy/nginx-proxy
-    container_name: nginx_proxy
-    ports:
-      - "${NGINX_PORT}:443"                   # 80:443
-    volumes:
-      - /var/run/docker.sock:/tmp/docker.sock:ro
-    restart: unless-stopped
-    networks:
-      - dashboard_net
-      - proxy_net
-
   mongo:
+    container_name: mongo
     build:
       context: ./infra/mongo
       dockerfile: Dockerfile.mongo
-    container_name: mongo_dashboard
+
+
+    # ✅ Exposición directa del puerto Mongo
     ports:
       - "${MONGO_URI_PORT}:${MONGO_URI_PORT}"  # 27017:27017
+    command: >
+      mongod --quiet
+             --setParameter diagnosticDataCollectionEnabled=false
+
+    # ✅ Persistencia de datos
     volumes:
       - mongo_data:/data/db
+
+    # ✅ Inicialización de base institucional
     environment:
       - MONGO_INITDB_DATABASE=dashboardDB
+
     restart: unless-stopped
     networks:
       - dashboard_net
+
+    # ✅ Healthcheck defensivo
     healthcheck:
       test: ["CMD-SHELL", "mongosh --eval 'db.adminCommand(\"ping\")' || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
 
+
   mongo-express:
     image: mongo-express
     container_name: dashboard-mongo-express
+
+    # ✅ Configuración directa sin proxy
     environment:
       - ME_CONFIG_MONGODB_SERVER=mongo
       - ME_CONFIG_MONGODB_PORT=${MONGO_URI_PORT}  # 27017
       - ME_CONFIG_MONGODB_ENABLE_ADMIN=true
-      - VIRTUAL_HOST=mongo.via-salud.localhost
-      - VIRTUAL_PORT=8081
+
     ports:
       - "8081:8081"  # ✅ Expuesto para diagnóstico y trazabilidad
+
     depends_on:
       mongo:
         condition: service_healthy
+
     restart: unless-stopped
     networks:
       - dashboard_net
-      - proxy_net
+
+    # ✅ Healthcheck defensivo
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8081 || exit 1"]
       interval: 30s
@@ -101,4 +130,3 @@ volumes:
 
 networks:
   dashboard_net:
-  proxy_net:

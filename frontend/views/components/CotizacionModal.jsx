@@ -1,34 +1,21 @@
-import { useEffect, useState } from 'react';
-import { motion as Motion, AnimatePresence } from 'framer-motion';
-import { toast } from 'react-hot-toast';
-import { useForm } from 'react-hook-form';
+import { PlusIcon } from '@heroicons/react/24/solid';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { cotizacionValidator } from '../../validators/CotizacionValidator';
-import { listarPacientesPorCliente, crearCotizacion, actualizarCotizacion} from '../../api/cotizaciones';
-import { listarMedicos } from '../../api/medicos';
+import { useCallback, useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { toast } from 'react-hot-toast';
 import { listaClientes } from '../../api/clientes';
-import { useCallback } from 'react';
+import { actualizarCotizacion, crearCotizacion, listarPacientesPorCliente } from '../../api/cotizaciones';
+import { listarMedicos } from '../../api/medicos';
+import { filtrarServiciosOrdenados } from '../../api/ordenes';
+import { buttonAdd, buttonDelete, scrollTabla } from '../../public/TailwindsTablas';
+import { cotizacionValidator } from '../../validators/CotizacionValidator';
+import ModalGeneral from '../functions/ModalGeneral';
+import TablaGeneral from '../functions/ModalTabla';
 
-import {
-  buttonAdd, buttonDelete,
-  trhead, tbody, thlist, trlist, tdlist, table,
-  variantButton,
-  VariantModalCompletoInterno, VariantModalCompletoExterno,
-  divModalExterno, divModalInterno,
-  generarVariantes, variantList, Icon,
-  inputBloqueado, select, alertError,
-  form
-} from '../../public/TailwindsTablas';
 
-import { XMarkIcon, TrashIcon, PlusIcon } from '@heroicons/react/24/solid';
-
-export default function CotizacionModal({ isOpen, onClose, cotizacion }) {
-  const {
-    
-    handleSubmit,
-    setValue,
-    formState: { errors, isSubmitting }
-  } = useForm({
+export default function CotizacionModal({ isOpen, onClose, cotizacion
+ }) {
+  const { handleSubmit,setValue, formState: {errors, isSubmitting }} = useForm({
     resolver: zodResolver(cotizacionValidator),
     defaultValues: {
       fechaCotizacion: '',
@@ -38,13 +25,10 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion }) {
       productos: [],
       subtotales: 0,
       iva: 0,
-      total: 0,
-      activo: true
+      ivaPorcentaje: 0,
+      total: 0
     }
   });
-
-
-
 
   const [medicos, setMedicos] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -58,18 +42,23 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion }) {
   const [pacientesCotizacion, setPacientesCotizacion] = useState([]);
   const [medicosCotizacion, setMedicosCotizacion] = useState([]);
 
+  const [ivaSeleccionado, setIvaSeleccionado] = useState(0);
+
   const [serviciosDisponibles, setServiciosDisponibles] = useState([]);
   const [servicioSeleccionado, setServicioSeleccionado] = useState('');
   const [productos, setProductos] = useState([]);
 
   const [fechaCotizacion, setFechaCotizacion] = useState('');
 
- 
+  
 
   useEffect(() => {
-    if (clienteSeleccionado.id) {
+    if (clienteSeleccionado.id) 
+    {
       cargarPacientes(clienteSeleccionado.id);
-    } else {
+    } 
+    else 
+    {
       setPacientes([]);
     }
   }, [clienteSeleccionado.id]);
@@ -120,25 +109,61 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion }) {
     inicializar();
   }, [isOpen, cotizacion, clientes, pacientes, medicos]);
 
+  
+useEffect(() => {
+  if (!clienteSeleccionado.nombre || !medicoSeleccionado.nombre || ivaSeleccionado === '') {
+    setServiciosDisponibles([]);
+    return;
+  }
+   const obtenerServicios = async () => {
+    try {
+      const res = await filtrarServiciosOrdenados({
+        cliente: clienteSeleccionado.nombre,
+        medico: medicoSeleccionado.nombre,
+        iva: ivaSeleccionado
+      });
+      setServiciosDisponibles(res.data);
+    } catch (error) {
+      console.error('Error al filtrar servicios:', error);
+    }
+  };
+
+  obtenerServicios();
+}, [clienteSeleccionado.nombre, medicoSeleccionado.nombre, ivaSeleccionado]);
+
 const calcularTotales = useCallback(() => {
-  const subtotales = productos.reduce((sum, p) => sum + parseFloat(p.total), 0);
-  const iva = subtotales * 0.16;
+  const subtotales = productos.reduce((sum, p) => sum + Number(p.total || 0), 0);
+  const ivaPorcentaje = Number(ivaSeleccionado || 0);
+  const iva = subtotales * (ivaPorcentaje / 100);
   const total = subtotales + iva;
-  return { subtotales, iva, total };
-}, [productos]);
+  return { subtotales, iva, ivaPorcentaje, total };
+}, [productos, ivaSeleccionado]);
 
 useEffect(() => {
-  const { subtotales, iva, total } = calcularTotales();
-  setValue('subtotales', subtotales);
-  setValue('iva', iva);
-  setValue('total', total);
+  console.log('🧪 Errores de validación:', errors);
+}, [errors]);
+
+useEffect(() => {
+  const { subtotales, iva, ivaPorcentaje, total } = calcularTotales();
+  setValue('fechaCotizacion', new Date(fechaCotizacion));
   setValue('cliente', clienteSeleccionado.nombre);
   setValue('paciente', pacienteSeleccionado.nombre);
   setValue('medico', medicoSeleccionado.nombre);
-  setValue('fechaCotizacion', fechaCotizacion);
-}, [productos, clienteSeleccionado, pacienteSeleccionado, medicoSeleccionado, fechaCotizacion, setValue, calcularTotales]);
+  setValue('productos', productos);
+  setValue('subtotales', subtotales);
+  setValue('ivaPorcentaje',Number(ivaPorcentaje)); // ✅ ahora sí existe
+  setValue('iva', iva); // ✅ monto real
+  setValue('total', total);
+}, [fechaCotizacion, clienteSeleccionado, pacienteSeleccionado, medicoSeleccionado, productos, ivaSeleccionado, setValue, calcularTotales]);
 
-
+useEffect(() => {
+  const { subtotales, iva, total } = calcularTotales();
+  console.log('🧪 IVA seleccionado:', ivaSeleccionado);
+  setValue('ivaPorcentaje', Number(ivaSeleccionado));
+  setValue('iva', iva);
+  setValue('subtotales', subtotales);
+  setValue('total', total);
+}, [productos, ivaSeleccionado, setValue, calcularTotales]);
   const cargarClientes = async () => {
     const res = await listaClientes();
     setClientes(res.data);
@@ -154,6 +179,7 @@ useEffect(() => {
     setMedicos(res.data);
   };
 
+ 
   const agregarCliente = () => {
     if (clienteSeleccionado.id && !clientesCotizacion.some(c => c.id === clienteSeleccionado.id)) {
       setClientesCotizacion([...clientesCotizacion, clienteSeleccionado]);
@@ -176,72 +202,34 @@ useEffect(() => {
     }
   };
 
- 
-const selectCotizaciones = [
-  {
-    name: 'cliente',
-    label: 'Seleccionar Cliente',
-    value: clienteSeleccionado.id,
-    options: clientes,
-    onChange: (e) => {
-      const cliente = clientes.find(c => c._id === e.target.value);
-      if (cliente) setClienteSeleccionado({ id: cliente._id, nombre: cliente.nombre });
-    },
-    agregar: agregarCliente
-  },
-  {
-    name: 'paciente',
-    label: 'Seleccionar Paciente',
-    value: pacienteSeleccionado.id,
-    options: pacientes,
-    onChange: (e) => {
-      const paciente = pacientes.find(p => p._id === e.target.value);
-      if (paciente) setPacienteSeleccionado({ id: paciente._id, nombre: paciente.nombre });
-    },
-    agregar: agregarPaciente
-  },
-  {
-    name: 'medico',
-    label: 'Seleccionar Médico',
-    value: medicoSeleccionado.id,
-    options: medicos,
-    onChange: (e) => {
-      const medico = medicos.find(m => m._id === e.target.value);
-      if (medico) {
-        setMedicoSeleccionado({ id: medico._id, nombre: medico.nombre, precios: medico.precios || [] });
-        setServiciosDisponibles(medico.precios || []);
-      }
-    },
-    agregar: agregarMedico
-  }
-];
-  const agregarServicio = () => {
-    const servicio = serviciosDisponibles.find(s => s.servicio === servicioSeleccionado);
-    if (!servicio) return;
+const agregarServicio = () => {
 
-    const precioBase = servicio.precio;
-    const precioFinal = precioBase * 1.16;
+  const servicio = serviciosDisponibles.find(s => s.servicio === servicioSeleccionado);
+  if (!servicio) return;
 
-    const nuevoProducto = {
-      servicio: servicio.servicio,
-      precioUnitario: parseFloat(precioFinal).toFixed(2),
-      total: parseFloat(precioFinal).toFixed(2)
-    };
+  const precioBase = Number(servicio.precio); // ✅ asegura que sea number
+  const ivaPorcentaje = Number(servicio.iva || 0);
+  const precioFinal = precioBase * (1 + ivaPorcentaje / 100);
 
-    setProductos([...productos, nuevoProducto]);
-    setServicioSeleccionado('');
-  };
+  const nuevoItem = {
+   cliente: clienteSeleccionado.nombre,
+   paciente: pacienteSeleccionado.nombre,
+   medico: medicoSeleccionado.nombre,
+   servicio: servicio.servicio,
+   precioUnitario: precioFinal, // ✅ ya es number
+   total: precioFinal,
+   iva: ivaPorcentaje
+ };
 
-  const eliminarProducto = (index) => {
-    const nuevosProductos = [...productos];
-    nuevosProductos.splice(index, 1);
-    setProductos(nuevosProductos);
-  };
+  console.log('🧾 Nuevo item:', nuevoItem);
+  console.log('Tipos:', typeof nuevoItem.precioUnitario, typeof nuevoItem.total);
 
-
-
+  setProductos([...productos, nuevoItem]);
+  setServicioSeleccionado('');
+};
 
   const onSubmit = async (data) => {
+    console.log('📤 Enviando cotización:', data);
     try {
       if (cotizacion) {
         await actualizarCotizacion(cotizacion._id, data);
@@ -258,151 +246,135 @@ const selectCotizaciones = [
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <Motion.div className={divModalExterno} variants={VariantModalCompletoExterno} initial="hidden" animate="visible" exit="exit">
-          <Motion.div className= {divModalInterno}  variants={VariantModalCompletoInterno} initial="hidden" animate="visible" exit="exit">
-            <Motion.button type="button" onClick={onClose} className= {buttonDelete} variants={variantButton}>
-              <XMarkIcon className={Icon} />
-            </Motion.button>
-            <h2 className="text-2xl font-bold mb-6">
-              {cotizacion ? 'Editar Cotización' : '📝 Nueva Cotización'}
-            </h2>
-            <Motion.form onSubmit={handleSubmit(onSubmit)} className= {form}>
-            {/* Fecha */}
-            <div className="mb-4">
-              <label className="block text-sm font-medium mb-1">Fecha Cotización</label>
-              <input type="date" value={fechaCotizacion} readOnly className={inputBloqueado} />
-            </div>
-
-            {/* Selección de entidades */}
-            <div className= "grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-              {selectCotizaciones.map(({ name, label, value, options, onChange, agregar }) => (
-                <div key={name} className="relative">
-                  <label className="block text-sm font-medium mb-1">{label}</label>
-                  <select value={value} onChange={onChange} className={select}>
-                    <option value="">-- {label} --</option>
-                    {options.map(opt => (
-                      <option key={opt._id} value={opt._id}>{opt.nombre}</option>
-                    ))}
-                  </select>
-                  {errors[name] && <p className={alertError}>{errors[name].message}</p>}
-                  <Motion.button onClick={agregar} className={buttonAdd} variants={variantButton}>
-                    <PlusIcon className={Icon} />
-                  </Motion.button>
-                </div>
+    <ModalGeneral titulo={cotizacion ? 'Editar Cotización' : '📝 Nueva Cotización'} mostrar={isOpen} setMostrar={onClose} footer={
+        <button type="submit" form="formCotizacion" className={buttonAdd} disabled={isSubmitting}>
+          {cotizacion ? 'Actualizar' : 'Guardar'}
+        </button>}>
+      <form id="formCotizacion" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        {/* Fecha */}
+        <div>
+          <label className="block text-sm font-medium mb-1">Fecha Cotización</label>
+          <input type="date" value={fechaCotizacion} readOnly className="w-full border rounded px-3 py-2 bg-gray-100"/>
+        </div>
+    
+        {/* Selección de entidades */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Cliente */}
+          <div className="flex gap-2 items-center">
+            <select value={clienteSeleccionado.id} onChange={(e) => {
+                const cliente = clientes.find(c => c._id === e.target.value);
+                if (cliente) setClienteSeleccionado({ id: cliente._id, nombre: cliente.nombre });}} className="w-full border rounded px-3 py-2">
+              <option value="">-- Seleccionar Cliente --</option>
+              {clientes.map(opt => (
+                <option key={opt._id} value={opt._id}>{opt.nombre}</option>
               ))}
-            </div>
-            {/* Listas agregadas */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-              <div>
-                <label className="block text-sm font-medium mb-1">Clientes en cotización</label>
-                <ul className="text-sm">
-                  {clientesCotizacion.map((c, i) => (
-                    <li key={i} className="flex justify-between items-center">
-                      {c.nombre}
-                      <Motion.button onClick={() => setClientesCotizacion(clientesCotizacion.filter((_, idx) => idx !== i))} className={buttonDelete}>
-                        <TrashIcon className={Icon} />
-                        </Motion.button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Pacientes en cotización</label>
-                <ul className="text-sm">
-                  {pacientesCotizacion.map((p, i) => (
-                    <li key={i} className="flex justify-between items-center">
-                      {p.nombre}
-                      <Motion.button onClick={() => setPacientesCotizacion(pacientesCotizacion.filter((_, idx) => idx !== i))} className={buttonDelete}>
-                        <TrashIcon className={Icon} />
-                        </Motion.button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Médicos en cotización</label>
-                <ul className="text-sm">
-                  {medicosCotizacion.map((m, i) => (
-                    <li key={i} className="flex justify-between items-center">
-                      {m.nombre}
-                      <Motion.button onClick={() => setMedicosCotizacion(medicosCotizacion.filter((_, idx) => idx !== i))} className={buttonDelete}>
-                        <TrashIcon className={Icon} />
-                      </Motion.button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+            </select>
+            <button type="button" onClick={agregarCliente} className={buttonAdd}>
+              <PlusIcon className="w-4 h-4" />
+            </button>
+          </div>
+            
+          {/* Paciente */}
+          <div className="flex gap-2 items-center">
  
-            {/* Servicios disponibles */}
-            <div className="mb-6">
-              <h3 className="text-lg font-semibold mb-2">Servicios disponibles</h3>
-              <div className="flex gap-2 items-center mb-4">
-                <select value={servicioSeleccionado} onChange={(e) => setServicioSeleccionado(e.target.value)} className="input flex-1">
-                  <option value="">Seleccionar Servicio</option>
-                  {serviciosDisponibles.map((s, i) => (
-                    <option key={i} value={s.servicio}>{s.servicio} - ${s.precio}</option>
-                  ))}
-                </select>
-                <Motion.button type="button" onClick={agregarServicio} className= {buttonAdd} variants={variantButton}>
-                  <PlusIcon className={Icon}/>
-                </Motion.button>
-              </div>
+            <select value={pacienteSeleccionado.id} onChange={(e) => {
+                const paciente = pacientes.find(p => p._id === e.target.value);
+                if (paciente) setPacienteSeleccionado({ id: paciente._id, nombre: paciente.nombre });
+              }} className="w-full border rounded px-3 py-2">
+              <option value="">-- Seleccionar Paciente --</option>
+              {pacientes.map(opt => (
+                <option key={opt._id} value={opt._id}>{opt.nombre}</option>
+              ))}
+            </select>
+            <button type="button" onClick={agregarPaciente} className={buttonAdd}>
+              <PlusIcon className="w-4 h-4" />
+            </button>
+          </div>
+            
+          {/* Médico */}
+          <div className="flex gap-2 items-center">
+ 
+            <select value={medicoSeleccionado.id}
+              onChange={(e) => {
+                const medico = medicos.find(m => m._id === e.target.value);
+                if (medico) {
+                  setMedicoSeleccionado({ id: medico._id, nombre: medico.nombre, precios: medico.precios || [] });
+                  setServiciosDisponibles(medico.precios || []);
+                }}} className="w-full border rounded px-3 py-2">
+              <option value="">-- Seleccionar Médico --</option>
+              {medicos.map(opt => (
+                <option key={opt._id} value={opt._id}>{opt.nombre}</option>
+              ))}
+            </select>
+            <button type="button" onClick={agregarMedico} className={buttonAdd}>
+              <PlusIcon className="w-4 h-4" />
+            </button>
+          </div>
 
-              {/* Tabla de productos */}
-              <table className={table}>
-                <thead className={trhead}>
-                  <tr>
-                    <th className={thlist}>Servicio</th>
-                    <th className={thlist}>Precio Unitario</th>
-                    <th className={thlist}>Total</th>
-                    <th className={thlist}></th>
-                  </tr>
-                </thead>
-                <tbody className= {tbody} variant = {variantList} >
-                  {productos.map((paciente, index) => (
-                    <tr key={paciente._id} className= {trlist} {...generarVariantes(index)} >
-                      <td className={tdlist}>{paciente.servicio}</td>
-                      <td className={tdlist}>${paciente.precioUnitario}</td>
-                      <td className={tdlist}>${paciente.total}</td>
-                      <td className={tdlist}>
-                        <Motion.button onClick={() => eliminarProducto(paciente)} className= {buttonDelete}>
-                          <TrashIcon className={Icon} />
-                        </Motion.button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="flex gap-2 items-center">
+            <select value={ivaSeleccionado} onChange={(e) => setIvaSeleccionado(Number(e.target.value))} className="border rounded px-3 py-2">
+              <option value="">-- Seleccionar IVA --</option>
+              <option value="8">8%</option>
+              <option value="16">16%</option>
+              <option value="0">0%</option>
+            </select>
             </div>
-
-            {/* Totales */}
-            <div className="text-right mb-6">
-              {(() => {
-                const { subtotales, iva, total } = calcularTotales();
-                return (
-                  <>
-                    <p className="text-sm">Subtotal: <strong>${subtotales.toFixed(2)}</strong></p>
-                    <p className="text-sm">IVA (16%): <strong>${iva.toFixed(2)}</strong></p>
-                    <p className="text-lg font-bold">Total: ${total.toFixed(2)}</p>
-                  </>
-                );
-              })()}
-            </div>
-
-            {/* Acciones */}
-            <div className="flex justify-end gap-2">
-              <Motion.button type="submit" className={buttonAdd} variants={variantButton} disabled={isSubmitting}>
-                {cotizacion ? 'Actualizar' : 'Guardar'}
-              </Motion.button>
-
-            </div>
-            </Motion.form>
-          </Motion.div>
-        </Motion.div>
-      )}
-    </AnimatePresence>
-  );
+        </div>
+          <h3 className="text-lg font-semibold mb-2">Servicios disponibles</h3>
+          <div className="flex gap-2 items-center mb-4">
+            <select value={servicioSeleccionado} onChange={(e) => setServicioSeleccionado(e.target.value)} className="flex-1 border rounded px-3 py-2">
+              <option value="">Seleccionar Servicio</option>
+              {serviciosDisponibles.map((s, i) => (
+                <option key={i} value={s.servicio}>
+                  {s.servicio} - ${s.precio}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={agregarServicio} className={buttonAdd}>
+              <PlusIcon className="w-4 h-4" />
+            </button>
+          </div>
+        {/* Listas agregadas */}
+ 
+        <div className={scrollTabla}>
+          <TablaGeneral
+            columnas={[
+              { label: 'Cliente', key: 'cliente' },
+              { label: 'Paciente', key: 'paciente' },
+              { label: 'Médico', key: 'medico' },
+              { label: 'Servicio', key: 'servicio' },
+              { label: 'Precio Unitario', key: 'precioUnitario' },
+              { label: 'Total', key: 'total' }
+            ]}
+            datos={productos}
+            acciones={[
+              {
+                label: 'Eliminar',
+                onClick: (_, i) => {
+                  const nuevos = [...productos];
+                  nuevos.splice(i, 1);
+                  setProductos(nuevos);
+                },
+                className: buttonDelete
+              }
+            ]}
+          />
+        </div>
+       
+        {/* Totales */}
+        <div className="text-right">
+          {(() => {
+            const { subtotales, iva, total } = calcularTotales();
+            return (
+              <>
+                <p className="text-sm">Subtotal: <strong>${subtotales.toFixed(2)}</strong></p>
+                <p className="text-sm">IVA (16%): <strong>${iva.toFixed(2)}</strong></p>
+                <p className="text-lg font-bold">Total: ${total.toFixed(2)}</p>
+              </>
+            );
+          })()}
+        </div>
+      </form>
+    </ModalGeneral>
+      );
 }

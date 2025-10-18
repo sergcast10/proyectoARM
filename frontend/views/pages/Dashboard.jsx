@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { listaUsuarios } from "@/api/usuarios";
-import { listaClientes } from "@/api/clientes";
-import { listarCotizaciones } from "@/api/cotizaciones";
-import { listaPacientes } from  "@/api/paciente";
+import { listaUsuarios } from "../../api/usuarios";
+import { listaClientes } from "../../api/clientes";
+import { listarCotizaciones } from "../../api/cotizaciones";
+import { listaPacientes } from  "../../api/paciente";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid} from 'recharts';
-import * as styles from '@/public/DachboardTailwind';
+import * as styles from '../../public/DachboardTailwind';
 export default function Dashboard() {
   const [usuarios, setUsuarios] = useState([]);
   const [clientes, setClientes] = useState([]);

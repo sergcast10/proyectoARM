@@ -1,21 +1,20 @@
-import { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Bars3Icon,
-  XMarkIcon,
-  HomeIcon,
-  DocumentTextIcon,
-  UsersIcon,
-  TicketIcon,
   CogIcon,
+  DocumentTextIcon,
+  HomeIcon,
   IdentificationIcon as PatientsIcon,
- 
+  TicketIcon,
+  UsersIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline';
+import { useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
 import * as styles from '../../public/NavTailwind';
 // import medicoIcon from '../src/assets/icons/medico.svg?react';
+import ClientIcon from '../src/assets/icons/corporativo.svg?react';
 import FacturaIcon from '../src/assets/icons/factura.svg?react';
 import MedicoIcon from '../src/assets/icons/medico.svg?react';
-import ClientIcon from '../src/assets/icons/corporativo.svg?react';
 export default function Sidebar({ isOpen, setIsOpen }) {
   const [reportesOpen, setReportesOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -31,14 +30,15 @@ export default function Sidebar({ isOpen, setIsOpen }) {
   };
 
 const menuItems = [
-  { name: 'Dashboard', icon: () => <HomeIcon className={styles.navIcon} />, path: '/Dashboard' },
+  { name: 'Dashboard', icon: () => <HomeIcon className={styles.navIcon}   />, path: '/Dashboard' },
   { name: 'Facturas', icon: () => <FacturaIcon className={styles.navIcon} />, path: '/facturas' },
   { name: 'Usuarios', icon: () => <UsersIcon className={styles.navIcon} />, path: '/usuarios' },
   { name: 'Cotizaciones', icon: () => <TicketIcon className={styles.navIcon} />, path: '/cotizaciones' },
   { name: 'Pacientes', icon: () => <PatientsIcon className={styles.navIcon} />, path: '/pacientes' },
   { name: 'Clientes', icon: () => <ClientIcon className={styles.navIcon} />, path: '/clientes' },
   { name: 'Médicos', icon: () => <MedicoIcon className={styles.navIcon} />, path: '/medicos' },
-  { name: 'Configuración', icon: () => <CogIcon className={styles.navIcon} />, path: '/config' }
+  { name: 'Configuración', icon: () => <CogIcon className={styles.navIcon} />, path: '/config' },
+  { name: 'Ordenes', icon: () => <DocumentTextIcon className={styles.navIcon} />, path: '/ordenes' }
 ];
 
   return (

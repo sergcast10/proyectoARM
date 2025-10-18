@@ -6,7 +6,99 @@ const facturaSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     auto: true
   },
+  // parte de datos de factura de llenar parte 1
+  cliente: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  oficina: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  regimen:{
+    type: String,
+    required: true,
+    trim: true
+  },
+  metodoPago: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  Moneda: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  cveExportacion:{
+    type: String,
+    required: true,
+    trim: true
+  },
+  comentarios: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  TipoRelacion: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  cveConfirmacion: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  // si es factura o recibo
+  Tipo:{
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  //  si es serie a o serie b
+  serie:{
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  Plazo_vencimiento: {
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  // numero que aparece en la factura
+  folio: {
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  TipoCambio: {
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  fechaEmision: {
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  // numero que aparece en la factura
   clienteNumero: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  // partes de datos del cliente que se llenan automaticamente por parte de CLIENTES
+  Nombre: {
     type: String,
     required: true,
     trim: true
@@ -17,40 +109,76 @@ const facturaSchema = new mongoose.Schema({
     trim: true,
     match: [/^[A-Z&Ñ]{3,4}\d{6}[A-Z0-9]{3}$/, 'RFC inválido']
   },
+ 
+  CFDI: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  CuentasBancarias: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  Calle: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  Colonia: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  Ciudad: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  Estado: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  Pais: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  correo: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  corresponsal: {
+    type: String,
+    required: true,
+    trim: true
+  },
+
   descripcionServicio: {
     type: String,
     required: true,
     trim: true
   },
+  // si es regimen fisico o moral
   regimenFiscal: {
     type: String,
     required: true,
     trim: true
   },
-  direccionFiscal: {
+  CodigoPostal: {
     type: String,
     required: true,
     trim: true
   },
-  serie: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  folio: {
-    type: String,
-    required: true,
-    trim: true
-  },
+
   lugarExpedicion: {
     type: String,
     required: true,
     trim: true
   },
-  fechaEmision: {
-    type: Date,
-    required: true
-  },
+ 
   fechaCertificacion: {
     type: Date,
     required: true

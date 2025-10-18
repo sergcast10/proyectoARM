@@ -7,8 +7,7 @@ const {
   MONGO_URI,
   PORT,
   FRONTEND_PRODUCTION_ORIGIN,
-  FRONTEND_DEVELOPMENT_ORIGIN,
-  FRONTEND_RAW_LOCAL_ORIGIN
+  FRONTEND_DEVELOPMENT_ORIGIN
 } = process.env;
 
 // ✅ Validación de variables críticas
@@ -62,8 +61,7 @@ http.get(`http://localhost:${PORT}/login`, (res) => {
 // ✅ Validación de CORS institucional
 const allowedOrigins = [
   FRONTEND_PRODUCTION_ORIGIN,
-  FRONTEND_DEVELOPMENT_ORIGIN,
-  FRONTEND_RAW_LOCAL_ORIGIN
+  FRONTEND_DEVELOPMENT_ORIGIN
 ].filter(Boolean);
 
 console.log('✅ Orígenes CORS permitidos:', allowedOrigins);

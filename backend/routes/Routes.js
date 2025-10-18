@@ -7,6 +7,7 @@ const pacienteController = require('../controllers/pacienteController');
 const clienteController = require('../controllers/clienteController');
 const cotizacionController = require('../controllers/cotizacionController');
 const medicoController = require('../controllers/medicoController');
+const ordenesController = require('../controllers/ordenesController');
 const logRouter = require('./logRoutes');
 // Rutas para usuarios
 router.get('/usuarios', usuarioController.obtenerUsuarios);
@@ -53,4 +54,9 @@ router.post('/medicos', medicoController.crearMedico);
 router.put('/medicos/:id',medicoController.actualizarMedico);
 router.delete('/medicos/:id', medicoController.eliminarMedico);
 
+router.get('/ordenes', ordenesController.obtenerOrdenes);
+router.post('/ordenes', ordenesController.crearOrden);
+router.put('/ordenes/:id', ordenesController.actualizarOrden);
+router.delete('/ordenes/:id', ordenesController.eliminarOrden);
+router.get('/ordenes/filtrar-servicios', ordenesController.filtrarServiciosOrdenados);
 module.exports = router;

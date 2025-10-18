@@ -10,12 +10,14 @@ const cotizacionSchemaJoi = Joi.object({
     Joi.object({
       servicio: Joi.string().required(),
       precioUnitario: Joi.number().min(0).required(),
-      total: Joi.number().min(0).required()
+      total: Joi.number().min(0).required(),
+      iva: Joi.number().min(0).required()
     })
   ).min(1).required(),
 
   subtotales: Joi.number().min(0).required(),
   iva: Joi.number().min(0).required(),
+  ivaPorcentaje: Joi.number().valid(0, 8, 16).required(),
   total: Joi.number().min(0).required(),
 
   activo: Joi.boolean().required(),

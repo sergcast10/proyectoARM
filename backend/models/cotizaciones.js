@@ -15,10 +15,11 @@ const cotizacionesSchema = new mongoose.Schema({
   ],
 
   subtotales: { type: Number, required: true },
-  iva: { type: Number, required: true },
+  ivaPorcentaje: { type: Number, required: true, enum: [0, 8, 16] }, // ✅ porcentaje
+  iva: { type: Number, required: true }, // ✅ monto monetario
+
   total: { type: Number, required: true },
 
-  activo: { type: Boolean, required: true },
   fechaCreacion: { type: Date, default: Date.now },
   fechaActualizacion: { type: Date, default: Date.now },
   fechaEliminacion: { type: Date, default: null },

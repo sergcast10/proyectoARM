@@ -1,8 +1,5 @@
-import axios from 'axios';
+import axiosInstance from "./axiosInstance";
 
-const API = "http://localhost:3000/api";
-const axiosInstance = axios.create({baseURL: API,withCredentials: true
-});
 export const listaFacturas = () => axiosInstance.get("/facturas");
 export const crearFactura = (data) => axiosInstance.post(`/facturas`, data);
 export const actualizarFactura = (id, data) => axiosInstance.put(`/facturas/${id}`, data);
