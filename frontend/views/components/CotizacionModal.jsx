@@ -10,7 +10,7 @@ import { filtrarServiciosOrdenados } from '../../api/ordenes';
 import { buttonAdd, buttonDelete, scrollTabla } from '../../public/TailwindsTablas';
 import { cotizacionValidator } from '../../validators/CotizacionValidator';
 import ModalGeneral from '../functions/ModalGeneral';
-import TablaGeneral from '../functions/ModalTabla';
+import ModalTabla from '../functions/ModalTabla';
 
 
 export default function CotizacionModal({ isOpen, onClose, cotizacion
@@ -38,10 +38,7 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion
   const [pacienteSeleccionado, setPacienteSeleccionado] = useState({ id: '', nombre: '' });
   const [medicoSeleccionado, setMedicoSeleccionado] = useState({ id: '', nombre: '', precios: [] });
 
-  const [clientesCotizacion, setClientesCotizacion] = useState([]);
-  const [pacientesCotizacion, setPacientesCotizacion] = useState([]);
-  const [medicosCotizacion, setMedicosCotizacion] = useState([]);
-
+ 
   const [ivaSeleccionado, setIvaSeleccionado] = useState(0);
 
   const [serviciosDisponibles, setServiciosDisponibles] = useState([]);
@@ -50,7 +47,8 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion
 
   const [fechaCotizacion, setFechaCotizacion] = useState('');
 
-  
+  const [modoEdicion, setModoEdicion] = useState(false);
+  const [indiceEditado, setIndiceEditado] = useState(null);
 
   useEffect(() => {
     if (clienteSeleccionado.id) 
@@ -110,27 +108,28 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion
   }, [isOpen, cotizacion, clientes, pacientes, medicos]);
 
   
-useEffect(() => {
-  if (!clienteSeleccionado.nombre || !medicoSeleccionado.nombre || ivaSeleccionado === '') {
-    setServiciosDisponibles([]);
-    return;
-  }
-   const obtenerServicios = async () => {
-    try {
-      const res = await filtrarServiciosOrdenados({
-        cliente: clienteSeleccionado.nombre,
-        medico: medicoSeleccionado.nombre,
-        iva: ivaSeleccionado
-      });
-      setServiciosDisponibles(res.data);
-    } catch (error) {
-      console.error('Error al filtrar servicios:', error);
+  useEffect(() => {
+    if (!clienteSeleccionado.nombre || !medicoSeleccionado.nombre || ivaSeleccionado === '') {
+      setServiciosDisponibles([]);
+      return;
     }
-  };
+     const obtenerServicios = async () => {
+      try {
+        const res = await filtrarServiciosOrdenados({
+          cliente: clienteSeleccionado.nombre,
+          medico: medicoSeleccionado.nombre,
+          iva: ivaSeleccionado
+        });
+        setServiciosDisponibles(res.data);
+      } catch (error) {
+        console.error('Error al filtrar servicios:', error);
+      }
+    };
 
-  obtenerServicios();
-}, [clienteSeleccionado.nombre, medicoSeleccionado.nombre, ivaSeleccionado]);
+    obtenerServicios();
+  }, [clienteSeleccionado.nombre, medicoSeleccionado.nombre, ivaSeleccionado]);
 
+  
 const calcularTotales = useCallback(() => {
   const subtotales = productos.reduce((sum, p) => sum + Number(p.total || 0), 0);
   const ivaPorcentaje = Number(ivaSeleccionado || 0);
@@ -179,54 +178,37 @@ useEffect(() => {
     setMedicos(res.data);
   };
 
- 
-  const agregarCliente = () => {
-    if (clienteSeleccionado.id && !clientesCotizacion.some(c => c.id === clienteSeleccionado.id)) {
-      setClientesCotizacion([...clientesCotizacion, clienteSeleccionado]);
-      setClienteSeleccionado({ id: '', nombre: '' });
-    }
-  };
-
-  const agregarPaciente = () => {
-    if (pacienteSeleccionado.id && !pacientesCotizacion.some(p => p.id === pacienteSeleccionado.id)) {
-      setPacientesCotizacion([...pacientesCotizacion, pacienteSeleccionado]);
-      setPacienteSeleccionado({ id: '', nombre: '' });
-    }
-  };
-
-  const agregarMedico = () => {
-    if (medicoSeleccionado.id && !medicosCotizacion.some(m => m.id === medicoSeleccionado.id)) {
-      setMedicosCotizacion([...medicosCotizacion, medicoSeleccionado]);
-      setMedicoSeleccionado({ id: '', nombre: '', precios: [] });
-      setServiciosDisponibles([]);
-    }
-  };
-
-const agregarServicio = () => {
-
+  const agregarServicio = () => {
   const servicio = serviciosDisponibles.find(s => s.servicio === servicioSeleccionado);
   if (!servicio) return;
 
-  const precioBase = Number(servicio.precio); // ✅ asegura que sea number
-  const ivaPorcentaje = Number(servicio.iva || 0);
+  const precioBase = Number(servicio.precio);
+  const ivaPorcentaje = Number(servicio.iva || ivaSeleccionado || 0);
   const precioFinal = precioBase * (1 + ivaPorcentaje / 100);
 
   const nuevoItem = {
-   cliente: clienteSeleccionado.nombre,
-   paciente: pacienteSeleccionado.nombre,
-   medico: medicoSeleccionado.nombre,
-   servicio: servicio.servicio,
-   precioUnitario: precioFinal, // ✅ ya es number
-   total: precioFinal,
-   iva: ivaPorcentaje
- };
+    cliente: clienteSeleccionado.nombre,
+    paciente: pacienteSeleccionado.nombre,
+    medico: medicoSeleccionado.nombre,
+    servicio: servicio.servicio,
+    precioUnitario: precioFinal,
+    total: precioFinal,
+    iva: ivaPorcentaje
+  };
 
-  console.log('🧾 Nuevo item:', nuevoItem);
-  console.log('Tipos:', typeof nuevoItem.precioUnitario, typeof nuevoItem.total);
+  const nuevos = [...productos];
+  if (modoEdicion && indiceEditado !== null) {
+    nuevos.splice(indiceEditado, 0, nuevoItem); // inserta en la posición original
+  } else {
+    nuevos.push(nuevoItem);
+  }
 
-  setProductos([...productos, nuevoItem]);
+  setProductos(nuevos);
+  setModoEdicion(false);
+  setIndiceEditado(null);
   setServicioSeleccionado('');
-};
+  };
+
 
   const onSubmit = async (data) => {
     console.log('📤 Enviando cotización:', data);
@@ -269,9 +251,6 @@ const agregarServicio = () => {
                 <option key={opt._id} value={opt._id}>{opt.nombre}</option>
               ))}
             </select>
-            <button type="button" onClick={agregarCliente} className={buttonAdd}>
-              <PlusIcon className="w-4 h-4" />
-            </button>
           </div>
             
           {/* Paciente */}
@@ -286,9 +265,6 @@ const agregarServicio = () => {
                 <option key={opt._id} value={opt._id}>{opt.nombre}</option>
               ))}
             </select>
-            <button type="button" onClick={agregarPaciente} className={buttonAdd}>
-              <PlusIcon className="w-4 h-4" />
-            </button>
           </div>
             
           {/* Médico */}
@@ -306,9 +282,6 @@ const agregarServicio = () => {
                 <option key={opt._id} value={opt._id}>{opt.nombre}</option>
               ))}
             </select>
-            <button type="button" onClick={agregarMedico} className={buttonAdd}>
-              <PlusIcon className="w-4 h-4" />
-            </button>
           </div>
 
           <div className="flex gap-2 items-center">
@@ -337,25 +310,54 @@ const agregarServicio = () => {
         {/* Listas agregadas */}
  
         <div className={scrollTabla}>
-          <TablaGeneral
-            columnas={[
-              { label: 'Cliente', key: 'cliente' },
-              { label: 'Paciente', key: 'paciente' },
-              { label: 'Médico', key: 'medico' },
-              { label: 'Servicio', key: 'servicio' },
-              { label: 'Precio Unitario', key: 'precioUnitario' },
-              { label: 'Total', key: 'total' }
-            ]}
-            datos={productos}
-            acciones={[
+          <ModalTabla
+          columnas={[
+            { label: 'Cliente', key: 'cliente' },
+            { label: 'Paciente', key: 'paciente' },
+            { label: 'Médico', key: 'medico' },
+            { label: 'Servicio', key: 'servicio' },
+            { label: 'Precio Unitario', key: 'precioUnitario' },
+            { label: 'Total', key: 'total' }
+          ]}
+          datos={productos}
+          acciones={[
+            {
+              label: 'Editar',
+              className: 'text-blue-600 hover:underline px-2',
+              onClick: (fila, i) => {
+                setModoEdicion(true);
+                setIndiceEditado(i);
+                setServicioSeleccionado(fila.servicio);
+              
+                const cliente = clientes.find(c => c.nombre === fila.cliente);
+                const paciente = pacientes.find(p => p.nombre === fila.paciente);
+                const medico = medicos.find(m => m.nombre === fila.medico);
+              
+                setClienteSeleccionado({ id: cliente?._id || '', nombre: fila.cliente });
+                setPacienteSeleccionado({ id: paciente?._id || '', nombre: fila.paciente });
+                setMedicoSeleccionado({ id: medico?._id || '', nombre: fila.medico, precios: medico?.precios || [] });
+              
+                if (cliente?._id) cargarPacientes(cliente._id);
+                if (cliente?.nombre && medico?.nombre && ivaSeleccionado !== '') {
+                  filtrarServiciosOrdenados({
+                    cliente: cliente.nombre,
+                    medico: medico.nombre,
+                    iva: ivaSeleccionado
+                  }).then(res => setServiciosDisponibles(res.data));
+                }
+              
+                const nuevos = [...productos];
+                nuevos.splice(i, 1); // elimina el item editado
+                setProductos(nuevos);
+              }},
               {
                 label: 'Eliminar',
+                className: buttonDelete,
                 onClick: (_, i) => {
                   const nuevos = [...productos];
                   nuevos.splice(i, 1);
                   setProductos(nuevos);
-                },
-                className: buttonDelete
+                }
               }
             ]}
           />
