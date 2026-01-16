@@ -97,6 +97,12 @@ const facturaSchema = new mongoose.Schema({
     required: true,
     trim: true
   },
+  // Campo único compuesto por serie-folio
+  numero: {
+    type: String,
+    unique: true,
+    trim: true
+  },
   // partes de datos del cliente que se llenan automaticamente por parte de CLIENTES
   Nombre: {
     type: String,
@@ -158,9 +164,25 @@ const facturaSchema = new mongoose.Schema({
 
   descripcionServicio: {
     type: String,
-    required: true,
+    required: false, // Ahora opcional si hay conceptos
     trim: true
   },
+  // ✅ Nuevo: Lista de conceptos/productos para la tabla
+  conceptos: [
+    {
+      id: String,
+      servicio: { type: String, required: true },
+      cantidad: { type: Number, required: true, default: 1 },
+      precioUnitario: { type: Number, required: true },
+      iva: { type: Number, default: 16 },
+      total: { type: Number, required: true }
+    }
+  ],
+  // ✅ Totales calculados
+  subtotal: { type: Number, default: 0 },
+  ivaTotal: { type: Number, default: 0 },
+  totalFactura: { type: Number, default: 0 },
+
   // si es regimen fisico o moral
   regimenFiscal: {
     type: String,
@@ -214,10 +236,11 @@ const facturaSchema = new mongoose.Schema({
   toJSON: { getters: true }
 });
 
-facturaSchema.path('clienteNumero').validate(async function (value) {
+facturaSchema.path('numero').validate(async function (value) {
+  if (!value) return true;
   const FacturaModel = mongoose.models.factura || this.constructor;
-  const factura = await FacturaModel.findOne({ clienteNumero: value });
+  const factura = await FacturaModel.findOne({ numero: value });
   return !factura || factura._id.equals(this._id);
-}, 'Este número de factura ya existe');
+}, 'Este número de factura (Serie-Folio) ya existe');
 
 module.exports = mongoose.model('factura', facturaSchema);

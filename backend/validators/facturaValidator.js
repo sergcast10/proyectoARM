@@ -14,61 +14,65 @@ exports.facturaValidator = Joi.object({
       'string.empty': 'El RFC es obligatorio'
     }),
 
-  descripcionServicio: Joi.string().trim().required().messages({
-    'string.empty': 'La descripción del servicio es obligatoria'
+  descripcionServicio: Joi.string().trim().allow('', null),
+
+  conceptos: Joi.array().items(
+    Joi.object({
+      id: Joi.any().optional(),
+      servicio: Joi.string().required(),
+      cantidad: Joi.number().min(1).required(),
+      precioUnitario: Joi.number().min(0).required(),
+      iva: Joi.number().default(16),
+      total: Joi.number().required()
+    })
+  ).min(1).required().messages({
+    'array.min': 'Debe agregar al menos un concepto a la factura'
   }),
+
+  subtotal: Joi.number().required(),
+  ivaTotal: Joi.number().required(),
+  totalFactura: Joi.number().required(),
 
   regimenFiscal: Joi.string()
     .valid('601', '603', '605', '606', '608', '609', '610', '611', '612', '614', '615', '616', '620', '621', '622', '623', '624', '625', '626')
-    .required()
-    .messages({
-      'any.only': 'El régimen fiscal no es válido',
-      'string.empty': 'El régimen fiscal es obligatorio'
-    }),
+    .required(),
 
-  direccionFiscal: Joi.string().trim().required().messages({
-    'string.empty': 'La dirección fiscal es obligatoria'
-  }),
+  direccionFiscal: Joi.string().trim().optional(), // Opcional si se usan campos individuales
 
-  serie: Joi.string().trim().required().messages({
-    'string.empty': 'La serie es obligatoria'
-  }),
+  serie: Joi.string().trim().required(),
+  folio: Joi.string().trim().required(),
+  lugarExpedicion: Joi.string().trim().required(),
+  
+  fechaEmision: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required(),
+  fechaCertificacion: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required(),
 
-  folio: Joi.string().trim().required().messages({
-    'string.empty': 'El folio es obligatorio'
-  }),
-
-  lugarExpedicion: Joi.string().trim().required().messages({
-    'string.empty': 'El lugar de expedición es obligatorio'
-  }),
-
-  fechaEmision: Joi.alternatives().try(
-    Joi.date().less('now').messages({
-      'date.less': 'La fecha de emisión no puede ser futura',
-      'date.base': 'Fecha de emisión inválida'
-    }),
-    Joi.string().isoDate().messages({
-      'string.isoDate': 'La fecha de emisión debe estar en formato ISO'
-    })
-  ).required(),
-
-  fechaCertificacion: Joi.alternatives().try(
-    Joi.date().less('now').messages({
-      'date.less': 'La fecha de certificación no puede ser futura',
-      'date.base': 'Fecha de certificación inválida'
-    }),
-    Joi.string().isoDate().messages({
-      'string.isoDate': 'La fecha de certificación debe estar en formato ISO'
-    })
-  ).required(),
-
-  noCertificado: Joi.string().trim().required().messages({
-    'string.empty': 'El número de certificado es obligatorio'
-  }),
-
-  noCertificadoSAT: Joi.string().trim().required().messages({
-    'string.empty': 'El número de certificado SAT es obligatorio'
-  }),
+  noCertificado: Joi.string().trim().required(),
+  noCertificadoSAT: Joi.string().trim().required(),
+  
+  // Otros campos requeridos por el esquema pero no en el validador original
+  cliente: Joi.string().required(),
+  oficina: Joi.string().required(),
+  regimen: Joi.string().required(),
+  metodoPago: Joi.string().required(),
+  Moneda: Joi.string().required(),
+  cveExportacion: Joi.string().required(),
+  comentarios: Joi.string().allow(''),
+  TipoRelacion: Joi.string().required(),
+  cveConfirmacion: Joi.string().required(),
+  Tipo: Joi.string().required(),
+  Plazo_vencimiento: Joi.string().required(),
+  TipoCambio: Joi.string().required(),
+  Nombre: Joi.string().required(),
+  CFDI: Joi.string().required(),
+  CuentasBancarias: Joi.string().allow(''),
+  Calle: Joi.string().required(),
+  Colonia: Joi.string().required(),
+  Ciudad: Joi.string().required(),
+  Estado: Joi.string().required(),
+  Pais: Joi.string().required(),
+  correo: Joi.string().email().required(),
+  corresponsal: Joi.string().allow(''),
+  CodigoPostal: Joi.string().required(),
 
   pdf: Joi.object({
     data: Joi.binary(),

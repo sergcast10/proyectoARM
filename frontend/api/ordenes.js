@@ -1,10 +1,25 @@
 import axiosInstance from "./axiosInstance";
 
+/** 🧾 Listar todas las órdenes */
 export const listaOrdenes = () => axiosInstance.get('/ordenes');
+
+/** 🆕 Crear nueva orden */
 export const crearOrden = (data) => axiosInstance.post('/ordenes', data);
+
+/** ✏️ Actualizar orden por ID */
 export const actualizarOrden = (id, data) => axiosInstance.put(`/ordenes/${id}`, data);
+
+/** 🗑️ Eliminar orden por ID */
 export const eliminarOrden = (id) => axiosInstance.delete(`/ordenes/${id}`);
-export const filtrarServiciosOrdenados = ({ cliente, medico, iva }) =>
-  axiosInstance.get('/ordenes/filtrar-servicios', {
+
+/** 🔍 Filtrar servicios disponibles según cliente, médico e IVA */
+export const filtrarServiciosOrdenados = ({ cliente, medico, iva }) => {
+  if (!cliente || !medico) {
+    console.warn('⛔ Parámetros incompletos para filtrar servicios:', { cliente, medico });
+    return Promise.resolve({ data: [] }); // evita llamada vacía
+  }
+
+  return axiosInstance.get('/ordenes/filtrar-servicios', {
     params: { cliente, medico, iva }
   });
+};

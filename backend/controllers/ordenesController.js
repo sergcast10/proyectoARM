@@ -2,47 +2,68 @@ const medico = require('../models/medico');
 const Orden = require('../models/ordenes');
 
 exports.filtrarServiciosOrdenados = async (req, res) => {
-      console.log('📥 Filtro recibido:', req.query); // ✅ log defensivo
+  console.log('📥 Filtro recibido:', req.query); // ✅ log defensivo
 
   const { cliente, medico, iva } = req.query;
 
-  if (!cliente || !medico || iva === undefined) 
-    {
-    return res.status(400).json({ error: 'Faltan parámetros: cliente, medico o iva' });
+  if (!cliente || !medico) {
+    return res.status(400).json({ error: 'Faltan parámetros requeridos: cliente y medico' });
+  }
+
+  // IVA es opcional ahora
+  const query = {
+    grupoServicio: {
+      $elemMatch: {
+        cliente,
+        medico
+      }
+    }
+  };
+
+  if (iva !== undefined && iva !== '') {
+    const ivaNum = Number(iva);
+    if (!isNaN(ivaNum)) {
+      query.grupoServicio.$elemMatch.iva = ivaNum;
+    }
   }
 
   try {
-    const ordenesFiltradas = await Orden.find({
-      grupoServicio: {
-        $elemMatch: {
-          cliente,
-          medico,
-          iva: Number(iva)
-        }
-      }
-    });
+    const ordenesFiltradas = await Orden.find(query);
+
+    console.log(`🔍 Ordenes encontradas: ${ordenesFiltradas.length}`);
 
     const servicios = ordenesFiltradas.flatMap(orden =>
       orden.grupoServicio
-        .filter(gs =>
-          gs.cliente === cliente &&
-          gs.medico === medico &&
-          gs.iva === Number(iva)
-        )
+        .filter(gs => {
+          const coincideClienteMedico = gs.cliente === cliente && gs.medico === medico;
+          
+          if (iva !== undefined && iva !== '') {
+            const ivaNum = Number(iva);
+            return coincideClienteMedico && gs.iva === ivaNum;
+          }
+          
+          return coincideClienteMedico;
+        })
         .map(gs => ({
-          servicio: orden.servicio,
+          _id: orden._id, // Usamos el ID de la orden como ID del servicio para el frontend
+          nombre: orden.servicio, // Mapeamos 'servicio' a 'nombre'
+          servicioOriginal: orden.servicio,
           precio: gs.precio,
           iva: gs.iva,
-          total: gs.total
+          total: gs.total,
+          cliente: gs.cliente,
+          medico: gs.medico
         }))
     );
 
+    console.log(`✅ Servicios filtrados: ${servicios.length}`);
     res.json(servicios);
   } catch (error) {
-    console.error('Error al filtrar servicios:', error);
+    console.error('🛡️ Error al filtrar servicios:', error);
     res.status(500).json({ error: 'Error al obtener servicios filtrados' });
   }
 };
+
 
 exports.obtenerOrdenes = async (req, res) => {
     try 

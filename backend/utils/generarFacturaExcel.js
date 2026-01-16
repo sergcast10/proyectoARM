@@ -1,6 +1,8 @@
 const ExcelJS = require('exceljs');
+const Configuracion = require('../models/configuracion');
 
 exports.generarFacturaExcel = async (factura, servicio = null) => {
+  const config = await Configuracion.findOne() || {};
   const workbook = new ExcelJS.Workbook();
 
   // Helper: num seguro
@@ -15,6 +17,11 @@ exports.generarFacturaExcel = async (factura, servicio = null) => {
     { header: 'Campo', key: 'campo', width: 28 },
     { header: 'Valor', key: 'valor', width: 42 }
   ];
+
+  // Encabezado dinámico
+  sheet.addRow({ campo: 'Clínica', valor: config.nombreClinica || 'SALUD+PLUS' });
+  sheet.addRow({ campo: 'Dirección Clínica', valor: config.direccion || '' });
+  sheet.addRow({ campo: '', valor: '' });
 
   // Encabezado básico con defensivas
   const rowsFactura = [
@@ -95,36 +102,38 @@ exports.generarFacturaExcel = async (factura, servicio = null) => {
     detalleSheet.addRow({ descripcion: 'Total', total: totalCalc });
   }
 
-  // Si prefieres manejar múltiples items (compatibilidad)
-  if (!servicio && Array.isArray(factura?.items) && factura.items.length) {
-    const rows = factura.items.map(item => {
+  // Si prefieres manejar múltiples items (conceptos)
+  const conceptosArray = Array.isArray(factura?.conceptos) && factura.conceptos.length > 0 
+    ? factura.conceptos 
+    : (servicio ? [servicio] : []);
+
+  if (conceptosArray.length) {
+    const rows = conceptosArray.map(item => {
       const cantidad = num(item.cantidad, 0);
-      const precio = num(item.precio, 0);
+      const precio = num(item.precioUnitario || item.precio, 0);
       const iva = num(item.iva, 0);
-      const subtotal = cantidad * precio;
-      const total = subtotal * (1 + iva / 100);
+      const sub = cantidad * precio;
+      const tot = item.total || (sub * (1 + iva / 100));
       return {
-        codigo: item.codigo ?? '',
-        descripcion: item.descripcion ?? '',
-        periodo: item.periodo ?? '',
+        codigo: item.id || '',
+        descripcion: item.servicio || item.descripcion || '',
+        periodo: '',
         cantidad,
-        unidad: item.unidad ?? '',
+        unidad: 'SERV',
         precioUnitario: precio,
         iva,
-        subtotal,
-        total
+        subtotal: sub,
+        total: tot
       };
     });
 
     detalleSheet.addRows(rows);
 
     // Sumar totales
-    const subtotalSum = rows.reduce((acc, r) => acc + num(r.subtotal, 0), 0);
-    const totalSum = rows.reduce((acc, r) => acc + num(r.total, 0), 0);
-
     detalleSheet.addRow({});
-    detalleSheet.addRow({ descripcion: 'Subtotal', total: subtotalSum });
-    detalleSheet.addRow({ descripcion: 'Total', total: totalSum });
+    detalleSheet.addRow({ descripcion: 'Subtotal', total: factura.subtotal || rows.reduce((acc, r) => acc + r.subtotal, 0) });
+    detalleSheet.addRow({ descripcion: 'IVA Total', total: factura.ivaTotal || rows.reduce((acc, r) => acc + (r.total - r.subtotal), 0) });
+    detalleSheet.addRow({ descripcion: 'Total Factura', total: factura.totalFactura || rows.reduce((acc, r) => acc + r.total, 0) });
   }
 
   // Formatos: moneda y números

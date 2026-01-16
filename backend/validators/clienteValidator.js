@@ -32,17 +32,10 @@ const clienteSchema = Joi.object({
   calle: Joi.string().trim().min(1).required()
     .messages({ 'string.empty': 'La calle es obligatoria' }),
 
-  colonia: Joi.string().trim().min(1).required()
-    .messages({ 'string.empty': 'La colonia es obligatoria' }),
-
-  ciudad: Joi.string().trim().min(1).required()
-    .messages({ 'string.empty': 'La ciudad es obligatoria' }),
-
-  pais: Joi.string().trim().min(1).required()
-    .messages({ 'string.empty': 'El país es obligatorio' }),
-
-  codigoPostal: Joi.string().trim().min(1).required()
-    .messages({ 'string.empty': 'El código postal es obligatorio' }),
+  colonia: Joi.string().trim().allow('', null),
+  ciudad: Joi.string().trim().allow('', null),
+  pais: Joi.string().trim().allow('', null),
+  codigoPostal: Joi.string().trim().allow('', null),
 
   tipoPago: Joi.string().valid('Efectivo', 'Transferencia', 'Tarjeta', 'Otro').required()
     .messages({
@@ -56,8 +49,11 @@ const clienteSchema = Joi.object({
       'string.empty': 'El RFC es obligatorio'
     }),
 
-  cuentaBancaria: Joi.string().trim().min(1).required()
-    .messages({ 'string.empty': 'La cuenta bancaria es obligatoria' }),
+  cuentasBancarias: Joi.array().items(Joi.object({
+    tipo: Joi.string().valid('Cuenta', 'Tarjeta Débito', 'Tarjeta Crédito').required(),
+    banco: Joi.string().trim().min(1).required(),
+    numero: Joi.string().trim().min(1).required()
+  })).optional(),
 
   cfdi: Joi.string().trim().min(1).required()
     .messages({ 'string.empty': 'El uso de CFDI es obligatorio' }),

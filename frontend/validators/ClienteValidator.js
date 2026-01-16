@@ -12,9 +12,14 @@ export const clienteSchema = z.object({
   codigoPostal: z.string().trim().optional(),
 
   tipoPago: z.string().trim().min(1, 'El tipo de pago es obligatorio'),
-  //PENDIENTE PARA ACTIVAR NUEVAMENTE DESPUES DE TENER CORRECTO FACTURAS
   rfc: z.string().trim().regex(/^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/, 'RFC inválido'),
-  cuentaBancaria: z.string().trim().optional(),
+  
+  cuentasBancarias: z.array(z.object({
+    tipo: z.enum(['Cuenta', 'Tarjeta Débito', 'Tarjeta Crédito']),
+    banco: z.string().trim().min(1, 'El banco es obligatorio'),
+    numero: z.string().trim().min(1, 'El número es obligatorio')
+  })).optional(),
+
   cfdi: z.string().trim().optional(),
   ticket: z.string().trim().optional(),
 

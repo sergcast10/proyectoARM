@@ -17,13 +17,19 @@ export const pacienteSchema = z.object({
     message: 'La fecha de nacimiento no puede ser futura ni inválida'
   }),
 
-  telefono: z.string().regex(/^\d{10}$/, 'Teléfono debe tener 10 dígitos'),
+  curp: z.string().trim().length(18, 'El CURP debe tener 18 caracteres').optional().or(z.literal('')),
+  
+  telefono: z.string().regex(/^\d{10}$/, 'Teléfono debe tener 10 dígitos').optional().or(z.literal('')),
 
-  direccion: z.string().min(1, 'Dirección es obligatoria'),
+  direccion: z.string().trim().optional().or(z.literal('')),
 
-  email: z.string().email('Correo inválido'),
+  email: z.string().email('Correo inválido').optional().or(z.literal('')),
 
-  padreTutor: z.string().min(1, 'Padre/Tutor es obligatorio'),
+  padreTutor: z.string().trim().optional().or(z.literal('')),
+
+  tipoSangre: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'N/A']).optional(),
+  alergias: z.string().trim().optional(),
+  avisosMedicos: z.string().trim().optional(),
 
   comentarios: z.string().max(1000, 'Comentarios demasiado extensos').optional(),
 

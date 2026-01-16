@@ -1,221 +1,410 @@
-// ClienteModal.jsx
-import { PlusIcon, XMarkIcon } from '@heroicons/react/24/solid';
+import { PlusIcon } from '@heroicons/react/24/solid';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
+import { motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-hot-toast';
 import Swal from 'sweetalert2';
 import { actualizarCliente, crearCliente } from '../../api/clientes';
-import {
-  buttonAdd,
-  buttonDelete,
-  divModalExterno, divModalInterno,
-  formVariants,
-  generarVariantes,
-  Icon,
-  input,
-  scroll,
-  table,
-  tbody,
-  tdlist,
-  thlist,
-  trhead,
-  trlist,
-  variantButton,
-  variantList,
-  VariantModalCompletoExterno,
-  VariantModalCompletoInterno
-} from '../../public/TailwindsTablas';
+import { buttonAdd, buttonDelete, scrollModal, variantButton } from '../../public/TailwindsTablas';
 import { clienteSchema } from '../../validators/ClienteValidator';
-import ModalSeccionado from '../functions/ModalSeleccionado';
 
-export default function ClienteModal({ isOpen, onClose, cliente, modoEliminar = false }) {
+// Modales institucionales
+import ModalGeneral from '../functions/ModalGeneral';
+import ModalSeccionado from '../functions/ModalSeleccionado';
+import ModalTabla from '../functions/ModalTabla';
+
+export default function ClienteModal({ isOpen, onClose, cliente }) {
   const {
     register,
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors, isSubmitting }
   } = useForm({
     resolver: zodResolver(clienteSchema),
     defaultValues: {
-      nombre: '', email: '', telefono: '',
-      calle: '', colonia: '', ciudad: '', pais: '', codigoPostal: '',
-      tipoPago: '', rfc: '', cuentaBancaria: '', cfdi: '', ticket: '',
-      ocultarTicket: false, metodoEnvio: '', activo: true
+      nombre: '',
+      email: '',
+      telefono: '',
+      calle: '',
+      colonia: '',
+      ciudad: '',
+      pais: '',
+      codigoPostal: '',
+      tipoPago: '',
+      rfc: '',
+      cuentaBancaria: '', // Campo obsoleto pero mantenido por compatibilidad si es necesario
+      cuentasBancarias: [],
+      cfdi: 'G03',
+      activo: true,
+      metodoEnvio: 'correo',
+      // Campos temporales para capturar nueva cuenta/tarjeta
+      tempCuentaTipo: 'Cuenta',
+      tempCuentaBanco: '',
+      tempCuentaNumero: '',
+      // Campos de la sección "Servicios"
+      servicioNombre: '',
+      servicioPrecio: ''
     }
   });
-  const [mostrarPersonales, setMostrarPersonales] = useState(null);
+
+  // Secciones/accordion
+  const [mostrarPersonales, setMostrarPersonales] = useState(true);
   const [mostrarDomicilio, setMostrarDomicilio] = useState(true);
   const [mostrarEmpresariales, setMostrarEmpresariales] = useState(true);
   const [mostrarPago, setMostrarPago] = useState(true);
+  const [mostrarServicios, setMostrarServicios] = useState(true);
+
+  // Estado de servicios y cuentas
   const [serviciosCliente, setServiciosCliente] = useState([]);
-  const [servicioNuevo, setServicioNuevo] = useState({servicio_id: '', nombre: '', precio: 0, entidad: ''});
+  const [cuentasCliente, setCuentasCliente] = useState([]);
 
+  // Escuchar cambios en tipo de pago para campos condicionales
+  const tipoPagoSeleccionado = watch('tipoPago');
+  const mostrarCamposCuenta = ['Transferencia', 'Tarjeta'].includes(tipoPagoSeleccionado);
 
+  // Columnas para la tabla de servicios
+  const columnasServicios = [
+    { key: 'nombre', label: 'Servicio' },
+    { key: 'precio', label: 'Precio', formatter: v => `$${Number(v).toFixed(2)}` }
+  ];
+
+  // Columnas para la tabla de cuentas
+  const columnasCuentas = [
+    { key: 'tipo', label: 'Tipo' },
+    { key: 'banco', label: 'Banco' },
+    { key: 'numero', label: 'Número' }
+  ];
+
+  // Cargar/Resetear datos del cliente
   useEffect(() => {
     if (isOpen) {
       if (cliente) {
         reset({
           ...cliente,
-          ocultarTicket: cliente.ocultarTicket || false,
-          activo: cliente.activo ?? true,
-          metodoEnvio: cliente.metodoEnvio || ''
+          servicioNombre: '',
+          servicioPrecio: '',
+          tempCuentaTipo: 'Cuenta',
+          tempCuentaBanco: '',
+          tempCuentaNumero: ''
         });
         setServiciosCliente(cliente.servicios || []);
+        setCuentasCliente(cliente.cuentasBancarias || []);
       } else {
-        reset();
+        reset({
+          nombre: '',
+          email: '',
+          telefono: '',
+          calle: '',
+          colonia: '',
+          ciudad: '',
+          pais: '',
+          codigoPostal: '',
+          tipoPago: 'Efectivo',
+          rfc: '',
+          cuentasBancarias: [],
+          cfdi: 'G03',
+          activo: true,
+          metodoEnvio: 'correo',
+          servicioNombre: '',
+          servicioPrecio: '',
+          tempCuentaTipo: 'Cuenta',
+          tempCuentaBanco: '',
+          tempCuentaNumero: ''
+        });
         setServiciosCliente([]);
+        setCuentasCliente([]);
       }
     }
   }, [isOpen, cliente, reset]);
 
+  // Agregar cuenta bancaria
+  const agregarCuenta = () => {
+    const tipo = watch('tempCuentaTipo');
+    const banco = watch('tempCuentaBanco')?.trim();
+    const numero = watch('tempCuentaNumero')?.trim();
+
+    if (!banco || !numero) {
+      Swal.fire({ icon: 'warning', title: 'Datos incompletos', text: 'Captura banco y número de cuenta/tarjeta.' });
+      return;
+    }
+
+    setCuentasCliente(prev => [...prev, { tipo, banco, numero }]);
+    setValue('tempCuentaBanco', '');
+    setValue('tempCuentaNumero', '');
+  };
+
+  const eliminarCuenta = (_, index) => {
+    setCuentasCliente(prev => prev.filter((__, i) => i !== index));
+  };
+
+  // Agregar servicio desde los campos de la sección
+  const agregarServicio = () => {
+    const nombre = watch('servicioNombre')?.trim();
+    const precio = Number(watch('servicioPrecio')) || 0;
+
+    if (!nombre || precio <= 0) {
+      Swal.fire({ icon: 'warning', title: 'Datos incompletos', text: 'Captura nombre y un precio mayor a 0.' });
+      return;
+    }
+
+    setServiciosCliente(prev => [...prev, { nombre, precio }]);
+    // Limpiar campos de la sección
+    setValue('servicioNombre', '');
+    setValue('servicioPrecio', '');
+  };
+
+  const eliminarServicio = (_, index) => {
+    setServiciosCliente(prev => prev.filter((__, i) => i !== index));
+  };
+
+  // Guardar cliente
   const capturarCliente = async (data) => {
-    const clienteData = {
+    const payload = {
       ...data,
-      ocultarTicket: Boolean(data.ocultarTicket),
       servicios: serviciosCliente,
-      activo: Boolean(data.activo),
-      metodoEnvio: data.metodoEnvio || ''
+      cuentasBancarias: cuentasCliente
     };
 
     try {
-      if (cliente) {
-        await actualizarCliente(cliente._id, clienteData);
+      if (cliente?._id) {
+        await actualizarCliente(cliente._id, payload);
         Swal.fire('Actualizado', 'Cliente actualizado correctamente', 'success');
       } else {
-        await crearCliente(clienteData);
+        await crearCliente(payload);
         Swal.fire('Registrado', 'Cliente creado correctamente', 'success');
       }
-      onClose();
+      cerrarModal();
     } catch (error) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Error al guardar',
-        text: error.response?.data?.message || 'Ocurrió un problema inesperado'
-      });
+      Swal.fire({ icon: 'error', title: 'Error al guardar', text: error?.message || 'Ocurrió un problema inesperado' });
       console.error('Error al guardar cliente:', error);
     }
   };
 
-  const agregarServicioCliente = () => {
-    if (!servicioNuevo.nombre || servicioNuevo.precio <= 0) {
-      toast.error('Completa nombre y precio');
-      return;
-    }
-    setServiciosCliente([...serviciosCliente, servicioNuevo]);
-    setServicioNuevo({ servicio_id: '', nombre: '', precio: 0, entidad: '' });
+  const cerrarModal = () => {
+    reset({
+      nombre: '',
+      email: '',
+      telefono: '',
+      calle: '',
+      colonia: '',
+      ciudad: '',
+      pais: '',
+      codigoPostal: '',
+      tipoPago: '',
+      rfc: '',
+      cuentaBancaria: '',
+      cfdi: '',
+      activo: true,
+      servicioNombre: '',
+      servicioPrecio: ''
+    });
+    setServiciosCliente([]);
+    setMostrarPersonales(true);
+    setMostrarDomicilio(true);
+    setMostrarEmpresariales(true);
+    setMostrarPago(true);
+    setMostrarServicios(true);
+    onClose();
   };
 
-  const eliminarServicio = (index) => {
-    const actualizados = [...serviciosCliente];
-    actualizados.splice(index, 1);
-    setServiciosCliente(actualizados);
-  };
+  // Footer para el ModalGeneral
+  const footer = (
+    <div className="flex justify-end gap-3">
+      <button
+        type="button"
+        onClick={cerrarModal}
+        className="px-4 py-2 text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300 transition"
+      >
+        Cancelar
+      </button>
+      <Motion.button 
+        type="submit" 
+        form="formCliente"
+        className={buttonAdd} 
+        disabled={isSubmitting} 
+        variants={variantButton}
+      >
+        {isSubmitting ? 'Guardando...' : cliente ? 'Actualizar Cliente' : 'Registrar Cliente'}
+      </Motion.button>
+    </div>
+  );
 
   if (!isOpen) return null;
 
   return (
-    <AnimatePresence>
-      <Motion.div className={divModalExterno} variants={VariantModalCompletoExterno} initial="initial" animate="animate" exit="exit" onClick={onClose}>
-        <Motion.div className={divModalInterno} variants={VariantModalCompletoInterno} onClick={(e) => e.stopPropagation()}>
-          <Motion.button type="button" onClick={onClose} className={buttonDelete} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
-            <XMarkIcon className="h-5 w-5 text-white" />
-          </Motion.button>
-          <h2 className="text-xl font-bold mb-4">
-            {modoEliminar ? 'Eliminar Cliente' : cliente ? 'Editar Cliente' : 'Registrar Cliente'}
-          </h2>
+    <ModalGeneral 
+      titulo={cliente ? 'Editar Cliente' : 'Registrar Cliente'} 
+      mostrar={isOpen} 
+      onClose={cerrarModal}
+      footer={footer}
+      useForm={false}
+    >
+      <form id="formCliente" onSubmit={handleSubmit(capturarCliente)} className="h-full">
+        <div className={scrollModal}>
+          {/* 🧍 Datos personales */}
+          <ModalSeccionado
+            titulo="Datos personales"
+            campos={['nombre', 'telefono', 'email']}
+            mostrar={mostrarPersonales}
+            setMostrar={setMostrarPersonales}
+            register={register}
+            errors={errors}
+            watch={watch}
+            setValue={setValue}
+          />
 
-          <Motion.form onSubmit={handleSubmit(capturarCliente)} className="space-y-6" variants={formVariants} initial="hidden" animate="visible">
-            <div className={scroll}>
-              
-                {/* 🧍 Datos personales */}
-                <ModalSeccionado titulo="Datos personales" campos={[
-                    'Nombre', 'Telefono', 'CuentasBancarias', 'correo'
-                  ]} mostrar={mostrarPersonales} setMostrar={setMostrarPersonales} register={register} errors={errors} watch={watch}/>
+          {/* 🏠 Domicilio */}
+          <ModalSeccionado
+            titulo="Domicilio"
+            campos={['calle', 'colonia', 'ciudad', 'pais', 'codigoPostal']}
+            mostrar={mostrarDomicilio}
+            setMostrar={setMostrarDomicilio}
+            register={register}
+            errors={errors}
+            watch={watch}
+            setValue={setValue}
+          />
 
-                {/* 🏠 Domicilio */}
-                <Motion.div key="datos Domicilio" variants={variantList} initial="hidden" animate="visible" className="overflow-hidden"> 
-                      <ModalSeccionado titulo="Datos Domiciliares" campos=
-                      {['calle', 'colonia', 'ciudad', 'pais', 'codigoPostal']}
-                       mostrar={mostrarDomicilio} setMostrar={setMostrarDomicilio} register={register} errors={errors} watch={watch}/>
-                  </Motion.div>
+          {/* 🏢 Datos empresariales */}
+          <ModalSeccionado
+            titulo="Datos Empresariales"
+            campos={['rfc', 'cfdi', 'metodoEnvio']}
+            mostrar={mostrarEmpresariales}
+            setMostrar={setMostrarEmpresariales}
+            register={register}
+            errors={errors}
+            watch={watch}
+            setValue={setValue}
+            tiposCampo={{ cfdi: 'select', metodoEnvio: 'select' }}
+            selects={{
+              cfdi: [
+                { id: 'G01', nombre: 'G01 — Adquisición de mercancías' },
+                { id: 'G03', nombre: 'G03 — Gastos en general' },
+                { id: 'D01', nombre: 'D01 — Honorarios médicos, dentales y gastos hospitalarios' },
+                { id: 'D02', nombre: 'D02 — Gastos médicos por incapacidad o discapacidad' },
+                { id: 'S01', nombre: 'S01 — Sin efectos fiscales' },
+                { id: 'CP01', nombre: 'CP01 — Pagos' }
+              ],
+              metodoEnvio: [
+                { id: 'avion', nombre: 'Avión' },
+                { id: 'logistica', nombre: 'Logística' },
+                { id: 'correo', nombre: 'Correo' }
+              ]
+            }}
+          />
 
-                {/* 🏢 Datos empresariales */}
-                
-                  <Motion.div key="datos Empresariales" variants={variantList} initial="hidden" animate="visible" className="overflow-hidden"> 
-                      <ModalSeccionado titulo="Datos Empresariales" campos=
-                      {['rfc', 'cfdi', 'calle']}
-                       mostrar={mostrarEmpresariales} setMostrar={setMostrarEmpresariales} register={register} errors={errors} watch={watch}/>
-                  </Motion.div>
- 
-              
-                     {/* 💳 Pago */}
-                    <ModalSeccionado titulo="Datos de Pago"
-                      campos={['tipoPago', 'metodoEnvio', 'cuentaBancaria', 'ocultarTicket', 'activo']}
-                      mostrar={mostrarPago} setMostrar={setMostrarPago} register={register} errors={errors} watch={watch}
-                      selects={{
-                        tipoPago: ['Efectivo', 'Transferencia', 'Tarjeta', 'Otro'],
-                        metodoEnvio: ['avion', 'logistica', 'correo']
-                      }}
-                      tiposCampo={{
-                        tipoPago: 'select',
-                        metodoEnvio: 'select',
-                        cuentaBancaria: 'input',
-                        ocultarTicket: 'checkbox',
-                        activo: 'checkbox'
-                      }}/>
+          {/* 💳 Pago */}
+          <ModalSeccionado
+            titulo="Datos de Pago"
+            campos={['tipoPago', 'activo']}
+            mostrar={mostrarPago}
+            setMostrar={setMostrarPago}
+            register={register}
+            errors={errors}
+            watch={watch}
+            setValue={setValue}
+            selects={{ tipoPago: ['Efectivo', 'Transferencia', 'Tarjeta', 'Otro'] }}
+            tiposCampo={{ tipoPago: 'select', activo: 'checkbox' }}
+          />
 
-            {/* 📦 Servicios */}
-            <div className="border-t pt-4 space-y-4">
-              <h3 className="text-lg font-semibold text-blue-700 mb-2">Servicios</h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <input type="text" placeholder="ID del servicio" value={servicioNuevo.servicio_id} onChange={(e) => setServicioNuevo({ ...servicioNuevo, servicio_id: e.target.value })} className={input} />
-                <input type="text" placeholder="Nombre del servicio" value={servicioNuevo.nombreServicio} onChange={(e) => setServicioNuevo({ ...servicioNuevo, nombreServicio: e.target.value })} className={input} />
-                <input type="number" placeholder="Precio" value={servicioNuevo.precio} onChange={(e) => setServicioNuevo({ ...servicioNuevo, precio: parseFloat(e.target.value) })} className={input} />
-                <input type="text" placeholder="Entidad (opcional)" value={servicioNuevo.entidad} onChange={(e) => setServicioNuevo({ ...servicioNuevo, entidad: e.target.value })} className={input} />
-                <Motion.button type="button" onClick={agregarServicioCliente} className={buttonAdd} variants={variantButton}>
-                  <PlusIcon className={Icon} />
-                </Motion.button>
+          {mostrarCamposCuenta && (
+            <Motion.div 
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 mb-6"
+            >
+              <div className="text-sm font-semibold text-blue-700 mb-4 flex items-center gap-2">
+                <PlusIcon className="w-4 h-4" />
+                Registrar Cuenta o Tarjeta
               </div>
               
-              <table className={table}>
-                <thead className={trhead}>
-                  <tr>
-                    <th className={thlist}>Servicio</th>
-                    <th className={thlist}>Precio</th>
-                    <th className={thlist}>Entidad</th>
-                    <th className={thlist}>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className={tbody} variant={variantList}>
-                  {serviciosCliente.map((s, index) => (
-                    <tr key={index} {...generarVariantes(index)} className={trlist}>
-                      <td className={tdlist}>{s.nombreServicio}</td>
-                      <td className={tdlist}>${s.precio.toFixed(2)}</td>
-                      <td className={tdlist}>{s.entidad || '—'}</td>
-                      <td className={tdlist}>
-                        <button onClick={() => eliminarServicio(index)} className={buttonDelete}>Eliminar</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ModalSeccionado
+                titulo=""
+                campos={['tempCuentaTipo', 'tempCuentaBanco', 'tempCuentaNumero']}
+                mostrar={true}
+                setMostrar={() => {}}
+                register={register}
+                errors={errors}
+                watch={watch}
+                setValue={setValue}
+                tiposCampo={{ tempCuentaTipo: 'select' }}
+                selects={{ tempCuentaTipo: ['Cuenta', 'Tarjeta Débito', 'Tarjeta Crédito'] }}
+              />
+
+              <div className="flex justify-end mt-2">
+                <button
+                  type="button"
+                  onClick={agregarCuenta}
+                  className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700 transition flex items-center gap-2"
+                >
+                  <PlusIcon className="w-4 h-4" />
+                  Agregar a la lista
+                </button>
+              </div>
+
+              {cuentasCliente.length > 0 && (
+                <div className="mt-4">
+                  <ModalTabla
+                    columnas={columnasCuentas}
+                    datos={cuentasCliente}
+                    acciones={[
+                      { label: 'Eliminar', onClick: eliminarCuenta, className: buttonDelete }
+                    ]}
+                  />
+                </div>
+              )}
+            </Motion.div>
+          )}
+
+          {/* 📦 Servicios */}
+          <ModalSeccionado
+            titulo="Servicios Preferenciales"
+            campos={['servicioNombre', 'servicioPrecio']}
+            mostrar={mostrarServicios}
+            setMostrar={setMostrarServicios}
+            register={register}
+            errors={errors}
+            watch={watch}
+            setValue={setValue}
+            tiposCampo={{
+              servicioNombre: 'text',
+              servicioPrecio: 'number'
+            }}
+          />
+
+          {/* Acciones para agregar y tabla institucional */}
+          <div className="flex items-center gap-3 mt-4">
+            <Motion.button
+              type="button"
+              onClick={agregarServicio}
+              className={buttonAdd}
+              variants={variantButton}
+            >
+              <span className="flex items-center gap-2">
+                <PlusIcon className="w-5 h-5" />
+                Agregar servicio
+              </span>
+            </Motion.button>
+          </div>
+
+          {serviciosCliente.length > 0 ? (
+            <ModalTabla
+              columnas={columnasServicios}
+              datos={serviciosCliente}
+              acciones={[
+                { label: 'Eliminar', onClick: eliminarServicio, className: buttonDelete }
+              ]}
+            />
+          ) : (
+            <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg mt-4">
+              <p>No hay servicios agregados</p>
+              <p className="text-sm">Agrega servicios usando el botón superior</p>
             </div>
-             </div>
-            {/* ✅ Botón de guardar */}
-            <div className="flex justify-end mt-6">
-              <Motion.button type="submit" className={buttonAdd} disabled={isSubmitting} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
-                {isSubmitting ? 'Guardando...' : cliente ? 'Actualizar' : 'Guardar'}
-              </Motion.button>
-            </div>
-              
-          </Motion.form>
-          
-        </Motion.div>
-        
-      </Motion.div>
-    </AnimatePresence>
+          )}
+        </div>
+      </form>
+    </ModalGeneral>
   );
 }

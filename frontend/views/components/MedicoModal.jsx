@@ -1,114 +1,145 @@
-import { XMarkIcon } from '@heroicons/react/24/solid';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import Swal from 'sweetalert2';
 import { actualizarMedico, crearMedico } from '../../api/medicos';
-import {
-  Icon,
-  VariantModalCompletoExterno,
-  VariantModalCompletoInterno,
-  alertError,
-  buttonAdd,
-  buttonDelete,
-  divModalExterno,
-  divModalInterno,
-  formVariants,
-  input,
-  variantButton
-} from '../../public/TailwindsTablas';
+import { buttonAdd } from '../../public/TailwindsTablas';
 import { medicoValidator } from '../../validators/MedicoValidator';
+
+import ModalGeneral from '../functions/ModalGeneral';
+import ModalSeccionado from '../functions/ModalSeleccionado';
+
 export default function MedicoModal({ isOpen, onClose, medico }) {
   const {
     register,
     handleSubmit,
-    watch,
     reset,
-    formState: { errors, isSubmitting },
+    watch,
+    setValue,
+    formState: { errors, isSubmitting }
   } = useForm({
     resolver: zodResolver(medicoValidator),
-    defaultValues: { precios: [] },
+    defaultValues: {
+      nombre: '',
+      especialidad: '',
+      cedulaProfesional: '',
+      telefono: '',
+      email: '',
+      direccionConsultorio: '',
+      porcentajeComision: 0
+    }
   });
 
-  const capturarMedico = async (data) => {
-    const preciosActualizados = watch('precios') || [];
-    const payload = { ...data, precios: preciosActualizados };
+  const [mostrarProfesional, setMostrarProfesional] = useState(true);
+  const [mostrarContacto, setMostrarContacto] = useState(false);
 
-    try 
-    {
-      if (medico?._id) 
-      {
-        const id = typeof medico._id === 'object' ? medico._id.toString() : medico._id;
-        await actualizarMedico(id, payload);
-      } 
-      else 
-      {
-        console.log('Payload enviado:', payload);
-        await crearMedico(payload);
+  useEffect(() => {
+    if (isOpen) {
+      if (medico) {
+        reset({
+          nombre: medico.nombre || '',
+          especialidad: medico.especialidad || '',
+          cedulaProfesional: medico.cedulaProfesional || '',
+          telefono: medico.telefono || '',
+          email: medico.email || '',
+          direccionConsultorio: medico.direccionConsultorio || '',
+          porcentajeComision: medico.porcentajeComision || 0
+        });
+      } else {
+        reset({
+          nombre: '',
+          especialidad: '',
+          cedulaProfesional: '',
+          telefono: '',
+          email: '',
+          direccionConsultorio: '',
+          porcentajeComision: 0
+        });
       }
-      alert('Médico guardado exitosamente');
-      reset();
-      onClose?.();
-    } 
-    catch (error) 
-    {
-      console.error('Error al guardar médico:', error?.message || error);
+    }
+  }, [isOpen, medico, reset]);
+
+  const capturarMedico = async (data) => {
+    try {
+      if (medico?._id) {
+        await actualizarMedico(medico._id, data);
+        Swal.fire('Actualizado', 'Médico actualizado correctamente', 'success');
+      } else {
+        await crearMedico(data);
+        Swal.fire('Registrado', 'Médico registrado correctamente', 'success');
+      }
+      cerrarModal();
+    } catch (error) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Error al guardar',
+        text: error.response?.data?.message || error.message || 'Ocurrió un problema inesperado'
+      });
     }
   };
 
-  useEffect(() => {
-    if (medico) 
-    {
-      reset({ ...medico, precios: Array.isArray(medico.precios) ? medico.precios : [] });
-    } 
-    else 
-    {
-      reset({ precios: [] });
-    }
-  }, [medico, reset]);
+  const cerrarModal = () => {
+    reset();
+    setMostrarProfesional(true);
+    setMostrarContacto(false);
+    onClose();
+  };
+
+  if (!isOpen) return null;
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <Motion.div className={divModalExterno} variants={VariantModalCompletoExterno} initial="hidden" animate="visible" exit="exit">
-          <Motion.div className={divModalInterno} variants={VariantModalCompletoInterno} initial="hidden" animate="visible" exit="exit">
-              <Motion.button onClick={onClose} className= {buttonDelete} variants={variantButton}>
-                <XMarkIcon className={Icon} />
-              </Motion.button>
-            <h2 className="text-xl font-bold mb-4 text-center">
-              {medico ? 'Editar Médico' : 'Registrar Médico'}
-            </h2>
+    <ModalGeneral 
+      titulo={medico ? 'Editar Médico' : 'Registrar Médico'} 
+      mostrar={isOpen} 
+      onClose={cerrarModal}
+      useForm={true}
+      formId="formMedico"
+      onSubmit={handleSubmit(capturarMedico)}
+      footer={
+        <div className="flex justify-end gap-3 mt-4">
+          <button type="button" onClick={cerrarModal} className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition">
+            Cancelar
+          </button>
+          <button type="submit" form="formMedico" className={buttonAdd} disabled={isSubmitting}>
+            {isSubmitting ? 'Guardando...' : medico ? 'Actualizar Médico' : 'Registrar Médico'}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        {/* 🏥 Perfil Profesional */}
+        <ModalSeccionado
+          titulo="Perfil Profesional"
+          mostrar={mostrarProfesional}
+          setMostrar={setMostrarProfesional}
+          campos={['nombre', 'especialidad', 'cedulaProfesional']}
+          register={register}
+          errors={errors}
+          watch={watch}
+          setValue={setValue}
+          placeholders={{
+            cedulaProfesional: 'Ej. 12345678'
+          }}
+        />
 
-            <Motion.form onSubmit={handleSubmit(capturarMedico)} className="grid grid-cols-1 md:grid-cols-2 gap-4" variants={formVariants} initial="hidden" animate="visible">
-              {[
-                { name: 'nombre', placeholder: 'Nombre' },
-                { name: 'especialidad', placeholder: 'Especialidad' },
-                { name: 'telefono', placeholder: 'Teléfono' },
-                { name: 'email', placeholder: 'Email' },
-              ].map(({ name, placeholder }) => (
-                <div key={name}>
-                  <input {...register(name)} placeholder={placeholder} className={input}/>
-                  {errors[name] && (<p className= {alertError}>{errors[name].message}</p>)}
-                </div>
-              ))}
-
-              <div className="col-span-2 flex justify-end gap-2 mt-4">
-
-                <Motion.button type="submit" className={buttonAdd} disabled={isSubmitting} whileHover="whileHover" whileTap="whileTap" variants={variantButton}>
-                  {isSubmitting ? (
-                    <span className="flex items-center gap-2">
-                      <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10" stroke="white" strokeWidth="4" fill="none" />
-                      </svg>
-                      Guardando...
-                    </span>
-                  ) : ('Guardar')}
-                </Motion.button>
-              </div>
-            </Motion.form>
-          </Motion.div>
-        </Motion.div>
-      )}
-    </AnimatePresence>
+        {/* 📞 Contacto y Administración */}
+        <ModalSeccionado
+          titulo="Contacto y Administración"
+          mostrar={mostrarContacto}
+          setMostrar={setMostrarContacto}
+          campos={['telefono', 'email', 'direccionConsultorio', 'porcentajeComision']}
+          register={register}
+          errors={errors}
+          watch={watch}
+          setValue={setValue}
+          tiposCampo={{
+            porcentajeComision: 'number'
+          }}
+          placeholders={{
+            porcentajeComision: '% de comisión por estudios'
+          }}
+        />
+      </div>
+    </ModalGeneral>
   );
 }

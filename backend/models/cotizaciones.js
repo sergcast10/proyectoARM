@@ -1,15 +1,19 @@
+// backend/models/cotizaciones.js
 const mongoose = require('mongoose');
 
 const cotizacionesSchema = new mongoose.Schema({
   fechaCotizacion: { type: Date, required: true },
   cliente: { type: String, required: true },
-  paciente: { type: String, required: true },
-  medico: { type: String, required: true },
+  medico: { type: String, required: false }, // ✅ Se agrega para filtrado global y PDF
 
+  modoCaptura: { type: String, required: true, enum: ['paciente','cantidad'] },
   productos: [
     {
+      paciente: { type: String, required: false },
+      medico: { type: String, required: true },
       servicio: { type: String, required: true },
       precioUnitario: { type: Number, required: true },
+      cantidad: { type: Number, required: true },
       total: { type: Number, required: true }
     }
   ],
@@ -28,7 +32,10 @@ const cotizacionesSchema = new mongoose.Schema({
     data: { type: Buffer, required: false },
     contentType: { type: String, required: false }
   },
-  ticket: { type: String, required: false }
+  ticket: { type: String, required: false },
+  observaciones: { type: String, required: false, trim: true },
+  activo: { type: Boolean, default: true },
+
 }, { timestamps: true });
 
 module.exports = mongoose.model('cotizaciones', cotizacionesSchema);

@@ -8,7 +8,10 @@ const clienteController = require('../controllers/clienteController');
 const cotizacionController = require('../controllers/cotizacionController');
 const medicoController = require('../controllers/medicoController');
 const ordenesController = require('../controllers/ordenesController');
+const configuracionController = require('../controllers/configuracionController');
 const logRouter = require('./logRoutes');
+const multer = require('multer');
+const upload = multer({ storage: multer.memoryStorage() });
 // Rutas para usuarios
 router.get('/usuarios', usuarioController.obtenerUsuarios);
 router.post('/usuarios', usuarioController.crearUsuario);
@@ -59,4 +62,8 @@ router.post('/ordenes', ordenesController.crearOrden);
 router.put('/ordenes/:id', ordenesController.actualizarOrden);
 router.delete('/ordenes/:id', ordenesController.eliminarOrden);
 router.get('/ordenes/filtrar-servicios', ordenesController.filtrarServiciosOrdenados);
+
+// Rutas para configuración
+router.get('/configuracion', configuracionController.obtenerConfiguracion);
+router.put('/configuracion', upload.single('logo'), configuracionController.actualizarConfiguracion);
 module.exports = router;

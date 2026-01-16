@@ -3,6 +3,7 @@ import { Navigate, Route, BrowserRouter as Router, Routes } from 'react-router-d
 
 import Layout from "../views/components/Layout";
 import Clientes from "../views/pages/Clientes";
+import Configuracion from "../views/pages/Configuracion";
 import Cotizaciones from "../views/pages/Cotizacion";
 import Dashboard from "../views/pages/Dashboard";
 import Facturas from "../views/pages/Facturas";
@@ -48,6 +49,7 @@ export default function App() {
           <Route path="clientes" element={<Clientes />} />
           <Route path="medicos" element={<Medicos />} />
           <Route path="ordenes" element={<Ordenes />} />
+          <Route path="config" element={<Configuracion />} />
         </Route>
       </Routes>
     </Router>

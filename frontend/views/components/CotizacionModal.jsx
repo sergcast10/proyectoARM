@@ -1,382 +1,563 @@
-import { PlusIcon } from '@heroicons/react/24/solid';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useCallback, useEffect, useState } from 'react';
+// components/CotizacionModal.jsx
+import { PlusCircleIcon } from '@heroicons/react/24/solid';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-hot-toast';
-import { listaClientes } from '../../api/clientes';
-import { actualizarCotizacion, crearCotizacion, listarPacientesPorCliente } from '../../api/cotizaciones';
+import Swal from 'sweetalert2';
+import { listaClientes } from "../../api/clientes";
+import { actualizarCotizacion, crearCotizacion, listarPacientesPorCliente } from "../../api/cotizaciones";
 import { listarMedicos } from '../../api/medicos';
 import { filtrarServiciosOrdenados } from '../../api/ordenes';
-import { buttonAdd, buttonDelete, scrollTabla } from '../../public/TailwindsTablas';
-import { cotizacionValidator } from '../../validators/CotizacionValidator';
 import ModalGeneral from '../functions/ModalGeneral';
+import ModalSeleccionado from '../functions/ModalSeleccionado';
 import ModalTabla from '../functions/ModalTabla';
 
-
-export default function CotizacionModal({ isOpen, onClose, cotizacion
- }) {
-  const { handleSubmit,setValue, formState: {errors, isSubmitting }} = useForm({
-    resolver: zodResolver(cotizacionValidator),
-    defaultValues: {
-      fechaCotizacion: '',
+export default function CotizacionModal({ isOpen, onClose, cotizacion = null }) {
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    reset,
+    formState: { errors }
+  } = useForm({
+    defaultValues: cotizacion || {
+      fecha: new Date().toISOString().split('T')[0], // se captura automáticamente (no visible)
       cliente: '',
-      paciente: '',
       medico: '',
-      productos: [],
-      subtotales: 0,
-      iva: 0,
-      ivaPorcentaje: 0,
-      total: 0
+      servicio: '',
+      cantidad: 1,
+      observaciones: '',
+      modoCaptura: 'cantidad',
+      paciente: [] // importante: array para multiselección
     }
   });
 
-  const [medicos, setMedicos] = useState([]);
+  // UI toggles
+  const [mostrarCliente, setMostrarCliente] = useState(true);
+  const [mostrarMedico, setMostrarMedico] = useState(true);
+  const [mostrarServicios, setMostrarServicios] = useState(true);
+
+  // Data states
   const [clientes, setClientes] = useState([]);
-  const [pacientes, setPacientes] = useState([]);
+  const [pacientesCliente, setPacientesCliente] = useState([]);
+  const [medicos, setMedicos] = useState([]);
+  const [servicios, setServicios] = useState([]);
 
-  const [clienteSeleccionado, setClienteSeleccionado] = useState({ id: '', nombre: '' });
-  const [pacienteSeleccionado, setPacienteSeleccionado] = useState({ id: '', nombre: '' });
-  const [medicoSeleccionado, setMedicoSeleccionado] = useState({ id: '', nombre: '', precios: [] });
+  // Table states
+  const [serviciosAgregados, setServiciosAgregados] = useState([]);
+  const [filaEditando, setFilaEditando] = useState(null);
+  const [filaTemporal, setFilaTemporal] = useState({});
 
- 
-  const [ivaSeleccionado, setIvaSeleccionado] = useState(0);
+  // Watchers
+  const clienteId = watch('cliente');
+  const medicoId = watch('medico');
+  const modoCapturaActual = watch('modoCaptura');
 
-  const [serviciosDisponibles, setServiciosDisponibles] = useState([]);
-  const [servicioSeleccionado, setServicioSeleccionado] = useState('');
-  const [productos, setProductos] = useState([]);
+  // Abort controllers para evitar carreras
+  const pacientesAbortRef = useRef(null);
+  const serviciosAbortRef = useRef(null);
+  const estaCargandoEdicion = useRef(false);
 
-  const [fechaCotizacion, setFechaCotizacion] = useState('');
-
-  const [modoEdicion, setModoEdicion] = useState(false);
-  const [indiceEditado, setIndiceEditado] = useState(null);
-
+  // Efecto para inicializar el formulario al editar
   useEffect(() => {
-    if (clienteSeleccionado.id) 
-    {
-      cargarPacientes(clienteSeleccionado.id);
-    } 
-    else 
-    {
-      setPacientes([]);
+    if (isOpen && cotizacion && clientes.length > 0 && medicos.length > 0) {
+      estaCargandoEdicion.current = true;
+      
+      // Intentar resolver IDs si vienen nombres (para posicionar los selects)
+      const clientIdResolve = clientes.find(c => c.nombre === cotizacion.clientNombre || c.nombre === cotizacion.cliente)?._id;
+      const medicoIdResolve = medicos.find(m => m.nombre === cotizacion.medico)?._id;
+      
+      // 1. Resetear campos principales
+      reset({
+        ...cotizacion,
+        cliente: clientIdResolve ? String(clientIdResolve) : cotizacion.cliente,
+        medico: medicoIdResolve ? String(medicoIdResolve) : cotizacion.medico,
+        fecha: cotizacion.fechaCotizacion ? new Date(cotizacion.fechaCotizacion).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      });
+
+      // 2. Cargar servicios de la tabla (mapear del backend 'productos' o 'servicios')
+      const productosExistentes = cotizacion.productos || cotizacion.servicios || [];
+      const serviciosMapeados = productosExistentes.map((p, index) => ({
+        id: p._id || `edit-${Date.now()}-${index}`,
+        medico: p.medico,
+        servicio: p.servicio,
+        precioUnitario: p.precioUnitario || p.precio || 0,
+        paciente: p.paciente || '',
+        cantidad: p.cantidad || 1,
+        total: p.total || 0
+      }));
+      setServiciosAgregados(serviciosMapeados);
+      
+      // Desactivar flag después de un breve delay para permitir que los efectos se disparen
+      setTimeout(() => {
+        estaCargandoEdicion.current = false;
+      }, 100);
+    } else if (isOpen) {
+      reset({
+        fecha: new Date().toISOString().split('T')[0],
+        cliente: '',
+        medico: '',
+        servicio: '',
+        cantidad: 1,
+        observaciones: '',
+        modoCaptura: 'cantidad',
+        paciente: []
+      });
+      setServiciosAgregados([]);
+      estaCargandoEdicion.current = false;
     }
-  }, [clienteSeleccionado.id]);
+  }, [isOpen, cotizacion, reset]);
 
+  // Cargar clientes
   useEffect(() => {
-    if (!isOpen) return;
-
-    const inicializar = async () => {
-      await cargarMedicos();
-      await cargarClientes();
-
-      if (cotizacion) {
-        setFechaCotizacion(cotizacion.fechaCotizacion?.slice(0, 10) || '');
-
-        const cliente = clientes.find(c => c.nombre === cotizacion.cliente);
-        const paciente = pacientes.find(p => p.nombre === cotizacion.paciente);
-        const medico = medicos.find(m => m.nombre === cotizacion.medico);
-
-        const clienteFinal = {
-          id: cliente?._id || '',
-          nombre: cotizacion.cliente || ''
-        };
-
-        setClienteSeleccionado(clienteFinal);
-        setPacienteSeleccionado({
-          id: paciente?._id || '',
-          nombre: cotizacion.paciente || ''
-        });
-        setMedicoSeleccionado({
-          id: medico?._id || '',
-          nombre: cotizacion.medico || '',
-          precios: medico?.precios || []
-        });
-
-        setProductos(cotizacion.productos || []);
-        setServicioSeleccionado('');
-        setServiciosDisponibles(medico?.precios || []);
-
-        if (clienteFinal.id) {
-          await cargarPacientes(clienteFinal.id);
-        }
-      } else {
-        const hoy = new Date().toISOString().slice(0, 10);
-        setFechaCotizacion(hoy);
+    (async () => {
+      try {
+        const { data } = await listaClientes();
+        setClientes(Array.isArray(data) ? data : []);
+      } catch (error) {
+        console.error('Error cargando clientes:', error);
+        setClientes([]);
       }
-    };
+    })();
+  }, []);
 
-    inicializar();
-  }, [isOpen, cotizacion, clientes, pacientes, medicos]);
-
-  
+  // Cargar médicos
   useEffect(() => {
-    if (!clienteSeleccionado.nombre || !medicoSeleccionado.nombre || ivaSeleccionado === '') {
-      setServiciosDisponibles([]);
+    (async () => {
+      try {
+        const { data } = await listarMedicos();
+        setMedicos(Array.isArray(data) ? data : []);
+      } catch (error) {
+        console.error('Error cargando médicos:', error);
+        setMedicos([]);
+      }
+    })();
+  }, []);
+
+  // Actualizar pacientes cuando cambia cliente, con limpieza defensiva
+  useEffect(() => {
+    // Solo limpiar dependencias si el cambio es provocado por el usuario (no por carga de edición)
+    if (!estaCargandoEdicion.current) {
+      setPacientesCliente([]);
+      setValue('paciente', []);       
+      setValue('servicio', '');       
+      setServicios([]);               
+    }
+
+    if (!clienteId) {
+      if (modoCapturaActual === 'cantidad' && !estaCargandoEdicion.current) setValue('cantidad', 1);
       return;
     }
-     const obtenerServicios = async () => {
+
+    // Cancelar llamadas previas
+    if (pacientesAbortRef.current) pacientesAbortRef.current.abort();
+    const controller = new AbortController();
+    pacientesAbortRef.current = controller;
+
+    (async () => {
       try {
-        const res = await filtrarServiciosOrdenados({
-          cliente: clienteSeleccionado.nombre,
-          medico: medicoSeleccionado.nombre,
-          iva: ivaSeleccionado
+        const { data } = await listarPacientesPorCliente(clienteId, {
+          signal: controller.signal
         });
-        setServiciosDisponibles(res.data);
+        const lista = Array.isArray(data) ? data : [];
+        setPacientesCliente(lista);
+
+        // Ajustar cantidad automáticamente solo si NO estamos cargando una edición
+        if (!estaCargandoEdicion.current) {
+          if (modoCapturaActual === 'paciente') {
+            setValue('cantidad', lista.length || 1);
+          } else {
+            setValue('cantidad', 1);
+          }
+        }
       } catch (error) {
-        console.error('Error al filtrar servicios:', error);
+        if (error?.name !== 'AbortError') {
+          console.error('Error cargando pacientes:', error);
+          setPacientesCliente([]);
+        }
       }
+    })();
+
+    return () => controller.abort();
+  }, [clienteId, modoCapturaActual, setValue]);
+
+  // Cargar servicios filtrados según cliente + médico (SOPORTA FILTRADO EN TABLA)
+  useEffect(() => {
+    // Determinar el médico a usar: el de la fila que se está editando o el global del formulario
+    const medicoEfectivo = (filaEditando !== null && filaTemporal.medico) 
+      ? filaTemporal.medico 
+      : medicoId;
+
+    if (!clienteId || !medicoEfectivo) {
+      if (!estaCargandoEdicion.current) setServicios([]);
+      return;
+    }
+
+    if (serviciosAbortRef.current) serviciosAbortRef.current.abort();
+    const controller = new AbortController();
+    serviciosAbortRef.current = controller;
+
+    (async () => {
+      try 
+      {
+        // 1. Intentar buscar nombres en los catálogos cargados
+        let nombreCliente = clientes.find(c => String(c._id) === String(clienteId))?.nombre;
+        
+        // El medicoEfectivo puede ser un ID (si viene del watch) o un nombre (si viene de la tabla)
+        let nombreMedico = medicos.find(m => String(m._id) === String(medicoEfectivo))?.nombre || (typeof medicoEfectivo === 'string' ? medicoEfectivo : null);
+
+        // 2. Fallbacks de emergencia para edición
+        if (!nombreCliente && cotizacion && String(cotizacion.cliente) === String(clienteId)) nombreCliente = cotizacion.cliente;
+        if (!nombreMedico && cotizacion && cotizacion.medico === medicoEfectivo) nombreMedico = cotizacion.medico;
+
+        if (!nombreCliente || !nombreMedico) {
+          console.log('⏳ Esperando datos para filtrar servicios...', { nombreCliente, nombreMedico });
+          return;
+        }
+
+        console.log('🔍 Filtrando servicios para:', { nombreCliente, nombreMedico });
+
+        const { data } = await filtrarServiciosOrdenados(
+          { cliente: nombreCliente, medico: nombreMedico }, 
+          { signal: controller.signal }
+        );
+
+        setServicios(Array.isArray(data) ? data : []);
+      }
+      
+      catch (error) 
+      {
+        if (error?.name !== 'AbortError') 
+        {
+          console.error('Error cargando servicios:', error);
+          setServicios([]);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [clienteId, medicoId, filaEditando, filaTemporal.medico, clientes, medicos, cotizacion]);
+
+  // Handlers
+  const onChangeHandlers = {
+    modoCaptura: (valor) => {
+      setValue('modoCaptura', valor);
+      if (valor === 'paciente') 
+      {
+        const pacientesSeleccionados = (watch('paciente') || []).length;
+        setValue('cantidad', pacientesSeleccionados > 0 ? pacientesSeleccionados : (pacientesCliente.length || 1));
+      } 
+
+      else 
+      {
+        setValue('cantidad', 1);
+      }
+    },
+    // Este handler debe recibir array si tu componente soporta multiselección
+    paciente: (valoresSeleccionados) => {
+      const seleccion = Array.isArray(valoresSeleccionados) ? valoresSeleccionados : [];
+      setValue('paciente', seleccion);
+      if (modoCapturaActual === 'paciente') 
+      {
+        setValue('cantidad', seleccion.length || 1);
+      }
+    },
+    cliente: (valor) => {
+      // Normaliza ID y resetea dependencias
+      setValue('cliente', String(valor || ''));
+    },
+    medico: (valor) => {
+      setValue('medico', String(valor || ''));
+    },
+    servicio: (valor) => {
+      setValue('servicio', String(valor || ''));
+    }
+  };
+
+  // Agregar servicio
+  const agregarServicio = () => {
+    const servicioId = String(watch('servicio') || '');
+    const cantidad = parseFloat(watch('cantidad')) || 1;
+    const pacientesSeleccionados = watch('paciente') || [];
+
+    if (!medicoId) 
+    {
+      alert('Selecciona un médico primero');
+      return;
+    }
+    
+    if (!servicioId) 
+    {
+      alert('Selecciona un servicio');
+      return;
+    }
+
+    const servicioSeleccionado = servicios.find(s => String(s._id) === servicioId);
+    const medicoSeleccionado = medicos.find(m => String(m._id) === String(medicoId));
+
+    if (!servicioSeleccionado) 
+    {
+      alert('Servicio no encontrado');
+      return;
+    }
+
+    const nuevoServicio =
+      modoCapturaActual === 'paciente'
+        ? {
+            id: Date.now(),
+            medico: medicoSeleccionado?.nombre || 'Médico no especificado',
+            servicio: servicioSeleccionado.nombre,
+            precioUnitario: Number(servicioSeleccionado.precio) || 0,
+            paciente: pacientesSeleccionados.join(', '),
+            cantidad: pacientesSeleccionados.length || 1,
+            total: parseFloat(((Number(servicioSeleccionado.precio) || 0) * (pacientesSeleccionados.length || 1)).toFixed(2))
+          }
+        : {
+            id: Date.now(),
+            medico: medicoSeleccionado?.nombre || 'Médico no especificado',
+            servicio: servicioSeleccionado.nombre,
+            precioUnitario: parseFloat((Number(servicioSeleccionado.precio) || 0).toFixed(2)),
+            cantidad,
+            total: parseFloat(((Number(servicioSeleccionado.precio) || 0) * cantidad).toFixed(2))
+          };
+
+    setServiciosAgregados(prev => [...prev, nuevoServicio]);
+    setValue('servicio', '');
+  };
+
+  const eliminarServicio = (index) => {
+    setServiciosAgregados(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const iniciarEdicion = (index) => {
+    const fila = serviciosAgregados[index];
+    setFilaEditando(index);
+    setFilaTemporal({ ...fila });
+  };
+
+  const actualizarCampoFila = (campo, valor) => {
+    setFilaTemporal(prev => {
+      const nuevo = { ...prev, [campo]: valor };
+      
+      // 1. Si cambia el servicio, actualizar precio unitario automáticamente
+      if (campo === 'servicio') {
+        const servObj = servicios.find(s => s.nombre === valor);
+        if (servObj) {
+          nuevo.precioUnitario = parseFloat(Number(servObj.precio).toFixed(2)) || 0;
+        }
+      }
+
+      // 2. Si cambia el precio o la cantidad, o el servicio (que cambió el precio), recalcular total
+      if (campo === 'precioUnitario' || campo === 'cantidad' || campo === 'servicio') {
+        const pU = Number(nuevo.precioUnitario) || 0;
+        const cant = Number(nuevo.cantidad) || 1;
+        nuevo.total = parseFloat((pU * cant).toFixed(2));
+      }
+
+      return nuevo;
+    });
+  };
+
+  const guardarEdicion = () => {
+    if (filaEditando !== null) {
+      setServiciosAgregados(prev => {
+        const copia = [...prev];
+        const pU = Number(filaTemporal.precioUnitario) || 0;
+        const cant = Number(filaTemporal.cantidad) || 1;
+        copia[filaEditando] = { ...filaTemporal, precioUnitario: pU, cantidad: cant, total: parseFloat((pU * cant).toFixed(2)) };
+        return copia;
+      });
+      cancelarEdicion();
+    }
+  };
+
+  const cancelarEdicion = () => {
+    setFilaEditando(null);
+    setFilaTemporal({});
+  };
+
+  // Totales
+  const subtotal = serviciosAgregados.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+  const iva = subtotal * 0.16;
+  const total = subtotal + iva;
+
+  // Submit
+  const onSubmit = async (data) => {
+    // Buscar nombres para guardar en el backend (que espera strings descriptivos)
+    const nombreCliente = clientes.find(c => String(c._id) === String(data.cliente))?.nombre || data.cliente;
+    const nombreMedico = medicos.find(m => String(m._id) === String(data.medico))?.nombre || data.medico;
+
+    // Estructura final mapeada al esquema de Mongoose
+    const cotizacionFinal = {
+      fechaCotizacion: new Date(data.fecha).toISOString(),
+      cliente: nombreCliente,
+      medico: nombreMedico,
+      modoCaptura: data.modoCaptura,
+      productos: serviciosAgregados.map(p => ({
+        paciente: p.paciente,
+        medico: p.medico,
+        servicio: p.servicio,
+        precioUnitario: p.precioUnitario,
+        cantidad: p.cantidad,
+        total: p.total
+      })),
+      subtotales: subtotal,
+      ivaPorcentaje: 16,
+      iva: iva,
+      total: total,
+      observaciones: data.observaciones,
+      activo: true
     };
 
-    obtenerServicios();
-  }, [clienteSeleccionado.nombre, medicoSeleccionado.nombre, ivaSeleccionado]);
-
-  
-const calcularTotales = useCallback(() => {
-  const subtotales = productos.reduce((sum, p) => sum + Number(p.total || 0), 0);
-  const ivaPorcentaje = Number(ivaSeleccionado || 0);
-  const iva = subtotales * (ivaPorcentaje / 100);
-  const total = subtotales + iva;
-  return { subtotales, iva, ivaPorcentaje, total };
-}, [productos, ivaSeleccionado]);
-
-useEffect(() => {
-  console.log('🧪 Errores de validación:', errors);
-}, [errors]);
-
-useEffect(() => {
-  const { subtotales, iva, ivaPorcentaje, total } = calcularTotales();
-  setValue('fechaCotizacion', new Date(fechaCotizacion));
-  setValue('cliente', clienteSeleccionado.nombre);
-  setValue('paciente', pacienteSeleccionado.nombre);
-  setValue('medico', medicoSeleccionado.nombre);
-  setValue('productos', productos);
-  setValue('subtotales', subtotales);
-  setValue('ivaPorcentaje',Number(ivaPorcentaje)); // ✅ ahora sí existe
-  setValue('iva', iva); // ✅ monto real
-  setValue('total', total);
-}, [fechaCotizacion, clienteSeleccionado, pacienteSeleccionado, medicoSeleccionado, productos, ivaSeleccionado, setValue, calcularTotales]);
-
-useEffect(() => {
-  const { subtotales, iva, total } = calcularTotales();
-  console.log('🧪 IVA seleccionado:', ivaSeleccionado);
-  setValue('ivaPorcentaje', Number(ivaSeleccionado));
-  setValue('iva', iva);
-  setValue('subtotales', subtotales);
-  setValue('total', total);
-}, [productos, ivaSeleccionado, setValue, calcularTotales]);
-  const cargarClientes = async () => {
-    const res = await listaClientes();
-    setClientes(res.data);
-  };
-
-  const cargarPacientes = async (clienteId) => {
-    const res = await listarPacientesPorCliente(clienteId);
-    setPacientes(res.data);
-  };
-
-  const cargarMedicos = async () => {
-    const res = await listarMedicos();
-    setMedicos(res.data);
-  };
-
-  const agregarServicio = () => {
-  const servicio = serviciosDisponibles.find(s => s.servicio === servicioSeleccionado);
-  if (!servicio) return;
-
-  const precioBase = Number(servicio.precio);
-  const ivaPorcentaje = Number(servicio.iva || ivaSeleccionado || 0);
-  const precioFinal = precioBase * (1 + ivaPorcentaje / 100);
-
-  const nuevoItem = {
-    cliente: clienteSeleccionado.nombre,
-    paciente: pacienteSeleccionado.nombre,
-    medico: medicoSeleccionado.nombre,
-    servicio: servicio.servicio,
-    precioUnitario: precioFinal,
-    total: precioFinal,
-    iva: ivaPorcentaje
-  };
-
-  const nuevos = [...productos];
-  if (modoEdicion && indiceEditado !== null) {
-    nuevos.splice(indiceEditado, 0, nuevoItem); // inserta en la posición original
-  } else {
-    nuevos.push(nuevoItem);
-  }
-
-  setProductos(nuevos);
-  setModoEdicion(false);
-  setIndiceEditado(null);
-  setServicioSeleccionado('');
-  };
-
-
-  const onSubmit = async (data) => {
-    console.log('📤 Enviando cotización:', data);
     try {
-      if (cotizacion) {
-        await actualizarCotizacion(cotizacion._id, data);
-        toast.success('Cotización actualizada correctamente');
+      if (cotizacion?._id) {
+        await actualizarCotizacion(cotizacion._id, cotizacionFinal);
+        Swal.fire({ icon: 'success', title: 'Actualizado', text: 'Cotización actualizada correctamente' });
       } else {
-        await crearCotizacion(data);
-        toast.success('Cotización creada correctamente');
+        await crearCotizacion(cotizacionFinal);
+        Swal.fire({ icon: 'success', title: 'Generado', text: 'Cotización generada correctamente' });
       }
       onClose();
     } catch (error) {
-      toast.error('Error al guardar cotización');
-      console.error(error);
+      console.error('Error al guardar cotización:', error);
+      Swal.fire({ icon: 'error', title: 'Error', text: error.response?.data?.message || 'No se pudo guardar la cotización' });
     }
   };
 
-  return (
-    <ModalGeneral titulo={cotizacion ? 'Editar Cotización' : '📝 Nueva Cotización'} mostrar={isOpen} setMostrar={onClose} footer={
-        <button type="submit" form="formCotizacion" className={buttonAdd} disabled={isSubmitting}>
-          {cotizacion ? 'Actualizar' : 'Guardar'}
-        </button>}>
-      <form id="formCotizacion" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {/* Fecha */}
-        <div>
-          <label className="block text-sm font-medium mb-1">Fecha Cotización</label>
-          <input type="date" value={fechaCotizacion} readOnly className="w-full border rounded px-3 py-2 bg-gray-100"/>
+  // Campos dinámicos Cliente
+  const camposCliente = modoCapturaActual === 'paciente'
+      ? ['modoCaptura', 'cliente', 'paciente']
+      : ['modoCaptura', 'cliente', 'cantidad'];
+
+  // Columnas dinámicas tabla
+  const columnasTabla = [
+    { 
+      key: 'medico', 
+      label: 'MÉDICO', 
+      tipo: 'select', 
+      opciones: medicos.map(m => ({ nombre: m.nombre })) 
+    },
+    { 
+      key: 'servicio', 
+      label: 'SERVICIO', 
+      tipo: 'select', 
+      opciones: servicios.map(s => ({ nombre: s.nombre })) 
+    },
+    { key: 'precioUnitario', label: 'PRECIO UNITARIO', tipo: 'number' },
+    ...(modoCapturaActual === 'paciente'
+      ? [{ 
+          key: 'paciente', 
+          label: 'PACIENTE', 
+          tipo: 'select', 
+          opciones: pacientesCliente.map(p => ({ nombre: p.nombre })) 
+        }]
+      : [{ key: 'cantidad', label: 'CANTIDAD', tipo: 'number' }]),
+    { key: 'total', label: 'TOTAL', tipo: 'number' }
+  ];
+
+  // Footer
+  const footer = (
+    <div className="flex justify-end space-x-3 p-4 border-t bg-gray-50">
+      <div className="flex-1 text-right space-y-1">
+        <div className="flex justify-between"><span>Subtotal:</span><span className="font-semibold">${subtotal.toFixed(2)}</span></div>
+        <div className="flex justify-between"><span>IVA (16%):</span><span className="font-semibold">${iva.toFixed(2)}</span></div>
+        <div className="flex justify-between text-lg border-t pt-2">
+          <span className="font-bold">Total:</span>
+          <span className="font-bold text-blue-600">${total.toFixed(2)}</span>
         </div>
-    
-        {/* Selección de entidades */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Cliente */}
-          <div className="flex gap-2 items-center">
-            <select value={clienteSeleccionado.id} onChange={(e) => {
-                const cliente = clientes.find(c => c._id === e.target.value);
-                if (cliente) setClienteSeleccionado({ id: cliente._id, nombre: cliente.nombre });}} className="w-full border rounded px-3 py-2">
-              <option value="">-- Seleccionar Cliente --</option>
-              {clientes.map(opt => (
-                <option key={opt._id} value={opt._id}>{opt.nombre}</option>
-              ))}
-            </select>
+      </div>
+      <div className="flex items-center space-x-3">
+        <button type="submit" form="formCotizacion" className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">Generar Cotización</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <ModalGeneral titulo={cotizacion ? 'Editar Cotización' : 'Nueva Cotización'} mostrar={isOpen} onClose={onClose} footer={footer}
+      onSubmit={handleSubmit(onSubmit)} formId="formCotizacion" useForm={true}>
+      <div className="space-y-6 p-4">
+        {/* Datos del Cliente */}
+        <ModalSeleccionado titulo="Datos del Cliente" campos={camposCliente} mostrar={mostrarCliente} setMostrar={setMostrarCliente} register={register}
+          errors={errors} watch={watch}
+          tiposCampo={{ modoCaptura: 'radio', cliente: 'select', paciente: 'select', cantidad: 'number'}}
+          selects={{
+            modoCaptura: [
+              { id: 'cantidad', nombre: 'Por Cantidad' },
+              { id: 'paciente', nombre: 'Por Paciente' }
+            ],
+            cliente: clientes.map(c => ({ id: String(c._id), nombre: c.nombre })),
+            paciente: pacientesCliente.map(p => ({ id: String(p._id), nombre: p.nombre }))
+          }}
+          onChangeHandlers={onChangeHandlers}
+        />
+
+        {/* Datos del Médico */}
+        <ModalSeleccionado
+          titulo="Datos del Médico"
+          campos={['medico']}
+          mostrar={mostrarMedico}
+          setMostrar={setMostrarMedico}
+          register={register}
+          errors={errors}
+          watch={watch}
+          tiposCampo={{ medico: 'select' }}
+          selects={{
+            medico: medicos.map(m => ({ id: String(m._id), nombre: `${m.nombre} - ${m.especialidad}` }))
+          }}
+          onChangeHandlers={onChangeHandlers}
+        />
+
+        {/* Agregar Servicio */}
+        <ModalSeleccionado
+          titulo="Agregar Servicio"
+          campos={['servicio']}
+          mostrar={mostrarServicios}
+          setMostrar={setMostrarServicios}
+          register={register}
+          errors={errors}
+          watch={watch}
+          tiposCampo={{ servicio: 'select' }}
+          selects={{
+            servicio: servicios.map(s => ({ id: String(s._id), nombre: `${s.nombre} - $${Number(s.precio).toFixed(2)}` }))
+          }}
+          onChangeHandlers={onChangeHandlers}
+        >
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={agregarServicio}
+              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+            >
+              <PlusCircleIcon className="w-5 h-5" />
+              Agregar Servicio
+            </button>
+            <p className="mt-1 text-sm text-gray-500">
+              {modoCapturaActual === 'paciente'
+                ? 'La cantidad se ajusta según pacientes seleccionados'
+                : 'Ingresa la cantidad de servicios requeridos'}
+            </p>
           </div>
-            
-          {/* Paciente */}
-          <div className="flex gap-2 items-center">
- 
-            <select value={pacienteSeleccionado.id} onChange={(e) => {
-                const paciente = pacientes.find(p => p._id === e.target.value);
-                if (paciente) setPacienteSeleccionado({ id: paciente._id, nombre: paciente.nombre });
-              }} className="w-full border rounded px-3 py-2">
-              <option value="">-- Seleccionar Paciente --</option>
-              {pacientes.map(opt => (
-                <option key={opt._id} value={opt._id}>{opt.nombre}</option>
-              ))}
-            </select>
-          </div>
-            
-          {/* Médico */}
-          <div className="flex gap-2 items-center">
- 
-            <select value={medicoSeleccionado.id}
-              onChange={(e) => {
-                const medico = medicos.find(m => m._id === e.target.value);
-                if (medico) {
-                  setMedicoSeleccionado({ id: medico._id, nombre: medico.nombre, precios: medico.precios || [] });
-                  setServiciosDisponibles(medico.precios || []);
-                }}} className="w-full border rounded px-3 py-2">
-              <option value="">-- Seleccionar Médico --</option>
-              {medicos.map(opt => (
-                <option key={opt._id} value={opt._id}>{opt.nombre}</option>
-              ))}
-            </select>
+        </ModalSeleccionado>
+
+        {/* Tabla de servicios agregados */}
+        <div className="border rounded-lg overflow-hidden">
+          <div className="bg-gray-50 p-4 border-b">
+            <h3 className="text-lg font-semibold text-gray-800">
+              Servicios Agregados ({serviciosAgregados.length})
+            </h3>
           </div>
 
-          <div className="flex gap-2 items-center">
-            <select value={ivaSeleccionado} onChange={(e) => setIvaSeleccionado(Number(e.target.value))} className="border rounded px-3 py-2">
-              <option value="">-- Seleccionar IVA --</option>
-              <option value="8">8%</option>
-              <option value="16">16%</option>
-              <option value="0">0%</option>
-            </select>
-            </div>
-        </div>
-          <h3 className="text-lg font-semibold mb-2">Servicios disponibles</h3>
-          <div className="flex gap-2 items-center mb-4">
-            <select value={servicioSeleccionado} onChange={(e) => setServicioSeleccionado(e.target.value)} className="flex-1 border rounded px-3 py-2">
-              <option value="">Seleccionar Servicio</option>
-              {serviciosDisponibles.map((s, i) => (
-                <option key={i} value={s.servicio}>
-                  {s.servicio} - ${s.precio}
-                </option>
-              ))}
-            </select>
-            <button type="button" onClick={agregarServicio} className={buttonAdd}>
-              <PlusIcon className="w-4 h-4" />
-            </button>
-          </div>
-        {/* Listas agregadas */}
- 
-        <div className={scrollTabla}>
-          <ModalTabla
-          columnas={[
-            { label: 'Cliente', key: 'cliente' },
-            { label: 'Paciente', key: 'paciente' },
-            { label: 'Médico', key: 'medico' },
-            { label: 'Servicio', key: 'servicio' },
-            { label: 'Precio Unitario', key: 'precioUnitario' },
-            { label: 'Total', key: 'total' }
-          ]}
-          datos={productos}
-          acciones={[
-            {
-              label: 'Editar',
-              className: 'text-blue-600 hover:underline px-2',
-              onClick: (fila, i) => {
-                setModoEdicion(true);
-                setIndiceEditado(i);
-                setServicioSeleccionado(fila.servicio);
-              
-                const cliente = clientes.find(c => c.nombre === fila.cliente);
-                const paciente = pacientes.find(p => p.nombre === fila.paciente);
-                const medico = medicos.find(m => m.nombre === fila.medico);
-              
-                setClienteSeleccionado({ id: cliente?._id || '', nombre: fila.cliente });
-                setPacienteSeleccionado({ id: paciente?._id || '', nombre: fila.paciente });
-                setMedicoSeleccionado({ id: medico?._id || '', nombre: fila.medico, precios: medico?.precios || [] });
-              
-                if (cliente?._id) cargarPacientes(cliente._id);
-                if (cliente?.nombre && medico?.nombre && ivaSeleccionado !== '') {
-                  filtrarServiciosOrdenados({
-                    cliente: cliente.nombre,
-                    medico: medico.nombre,
-                    iva: ivaSeleccionado
-                  }).then(res => setServiciosDisponibles(res.data));
-                }
-              
-                const nuevos = [...productos];
-                nuevos.splice(i, 1); // elimina el item editado
-                setProductos(nuevos);
-              }},
-              {
-                label: 'Eliminar',
-                className: buttonDelete,
-                onClick: (_, i) => {
-                  const nuevos = [...productos];
-                  nuevos.splice(i, 1);
-                  setProductos(nuevos);
-                }
-              }
-            ]}
+          <ModalTabla columnas={columnasTabla} datos={serviciosAgregados} filaEditando={filaEditando}
+            filaTemporal={filaTemporal} actualizarCampoFila={actualizarCampoFila} guardarEdicionFila={guardarEdicion}
+            cancelarEdicionFila={cancelarEdicion} onEliminar={(fila, index) => eliminarServicio(index)}
+            handleEditarFila={(fila, index) => iniciarEdicion(index)}
+            formateadores={{
+              precioUnitario: valor => `$${Number(valor).toFixed(2)}`,
+              total: valor => `$${Number(valor).toFixed(2)}`
+            }}
           />
         </div>
-       
-        {/* Totales */}
-        <div className="text-right">
-          {(() => {
-            const { subtotales, iva, total } = calcularTotales();
-            return (
-              <>
-                <p className="text-sm">Subtotal: <strong>${subtotales.toFixed(2)}</strong></p>
-                <p className="text-sm">IVA (16%): <strong>${iva.toFixed(2)}</strong></p>
-                <p className="text-lg font-bold">Total: ${total.toFixed(2)}</p>
-              </>
-            );
-          })()}
-        </div>
-      </form>
+      </div>
     </ModalGeneral>
-      );
+  );
 }

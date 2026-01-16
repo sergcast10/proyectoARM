@@ -43,6 +43,7 @@ const PDFDocument = require('pdfkit');
 
       // 3️⃣ Crear instancia del modelo
       const nuevaFactura = new Factura(req.body);
+      nuevaFactura.numero = numeroGenerado;
 
       // 4️⃣ Generar PDF y Excel
       const [pdfBuffer, excelBuffer] = await Promise.all([

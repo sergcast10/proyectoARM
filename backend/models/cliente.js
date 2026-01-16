@@ -20,7 +20,12 @@ const clienteSchema = new mongoose.Schema({
     match: [/^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/, 'RFC inválido']
   },
 
-  cuentaBancaria: { type: String, required: false, trim: true },
+  // Nueva estructura para múltiples cuentas/tarjetas
+  cuentasBancarias: [{
+    tipo: { type: String, enum: ['Cuenta', 'Tarjeta Débito', 'Tarjeta Crédito'], required: true },
+    banco: { type: String, required: true },
+    numero: { type: String, required: true }
+  }],
   
   cfdi: { type: String, required: false, trim: true },
   ticket: { type: String, required: false, trim: true },

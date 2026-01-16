@@ -1,13 +1,25 @@
-import { useEffect, useState } from 'react';
+// pages/Facturas.jsx
+import { PlusIcon } from '@heroicons/react/24/solid';
+import { motion as Motion } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react';
 import { listaFacturas, vistaPreviaPDF } from "../../api/facturas";
+import {
+    buttonAdd,
+    Icon,
+    table,
+    tbody,
+    tdlist,
+    thlist,
+    trhead,
+    trlist,
+    variantButton
+} from '../../public/TailwindsTablas';
 import FacturaModal from '../components/FacturaModal';
 import VistaPreviaModal from '../components/VistaPreviaModal';
-import { motion as Motion } from 'framer-motion';
-import { buttonAdd, trhead, tbody, thlist, trlist, tdlist, table, variantButton,backdropEfect, generarVariantes, variantList, divButtontd, Icon } from '../../public/TailwindsTablas';
-import { PlusIcon} from '@heroicons/react/24/solid';
+import ModalTabla from "../functions/ModalTabla";
 import VistaIcon from '../src/assets/icons/VistaPrevia.svg?react';
-import PdfIcon from '../src/assets/icons/archivoPdf.svg?react';
 import ExcelIcon from '../src/assets/icons/archivoExcel.svg?react';
+import PdfIcon from '../src/assets/icons/archivoPdf.svg?react';
 
 export default function Facturas() {
   const [facturas, setFacturas] = useState([]);
@@ -91,55 +103,110 @@ export default function Facturas() {
     }
   };
 
+  // ✅ Columnas de la tabla
+  const columnas = useMemo(() => [
+    { key: "clienteNumero", label: "Cliente" },
+    { key: "rfc", label: "RFC" },
+    { key: "folioCompleto", label: "Serie/Folio" },
+    { key: "totalFactura", label: "Total", formatter: v => v ? `$${v.toFixed(2)}` : "$0.00" },
+    { key: "fechaEmision", label: "Fecha Emisión", formatter: v => v ? new Date(v).toLocaleDateString() : "Sin dato" }
+  ], []);
+
+  // ✅ Normalización de filas
+  const filas = useMemo(() => facturas.map(f => ({
+    _id: f._id,
+    clienteNumero: f.clienteNumero || "",
+    rfc: f.rfc || "",
+    folioCompleto: `${f.serie}-${f.folio}`,
+    totalFactura: f.totalFactura || 0,
+    fechaEmision: f.fechaEmision || null
+  })), [facturas]);
+
+  // ✅ Skeleton Loader institucional
+  const SkeletonTable = () => (
+    <div className={table}>
+      <table className="min-w-full">
+        <thead className={trhead}>
+          <tr>
+            {columnas.map((col, i) => (
+              <th key={i} className={thlist}>{col.label}</th>
+            ))}
+            <th className={thlist}>Acciones</th>
+          </tr>
+        </thead>
+        <tbody className={tbody}>
+          {[...Array(5)].map((_, i) => (
+            <tr key={i} className={trlist}>
+              {columnas.map((_, j) => (
+                <td key={j} className={tdlist}>
+                  <div className="h-4 bg-gray-200 rounded animate-pulse"></div>
+                </td>
+              ))}
+              <td className={tdlist}>
+                <div className="h-4 bg-gray-200 rounded animate-pulse"></div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
     <div className="p-4">
       <h1 className="text-2xl font-bold mb-4">📑 Facturas Emitidas</h1>
 
       <div className="flex justify-between items-center mb-4">
-        <Motion.button  variants={variantButton} onClick={() => setIsModalOpen(true)} className= {buttonAdd}>
-           <PlusIcon className={Icon} />
+        <Motion.button
+          variants={variantButton}
+          onClick={() => setIsModalOpen(true)}
+          className={buttonAdd}
+        >
+          <PlusIcon className={Icon} />
         </Motion.button>
       </div>
 
       <FacturaModal isOpen={isModalOpen} onClose={handleModalClose} loading={loading} />
 
-      <VistaPreviaModal visible={showPreviewModal} onClose={() => { setShowPreviewModal(false); if (previewUrl) window.URL.revokeObjectURL(previewUrl); setPreviewUrl(null);}}
-       previewUrl={previewUrl} tipo={tipoArchivo}/>
-     <div className="overflow-x-auto shadow rounded-lg border border-gray-200 dark:border-gray-700"></div>
-        <table className= {table}>
-          <thead className= {trhead}>
-            <tr>
-              <th className={thlist}>Cliente</th>
-              <th className={thlist}>RFC</th>
-              <th className={thlist}>Serie/Folio</th>
-              <th className={thlist}>Fecha Emisión</th>
-              <th className={thlist}></th>
-            </tr>
-          </thead>
-          <tbody className={tbody} variant={variantList}> 
-            {facturas.map((factura, index) => (
-              <Motion.tr key={factura._id} {...generarVariantes(index)}  className={trlist} variants={backdropEfect}>
-                <td className={tdlist}>{factura.clienteNumero}</td> 
-                <td className={tdlist}>{factura.rfc}</td>
-                <td className={tdlist}>{`${factura.serie}-${factura.folio}`}</td>
-                <td className={tdlist}>{new Date(factura.fechaEmision).toLocaleDateString()}</td>
-                <td className={tdlist}>
-                  <div className={divButtontd}>
-                  <Motion.button onClick={() => descargarArchivo(factura._id, 'pdf')} variants={variantButton} className= {buttonAdd}>
-                    <PdfIcon className={Icon}/>
-                  </Motion.button>
-                  <Motion.button onClick={() => descargarArchivo(factura._id, 'excel')} variants={variantButton} className= {buttonAdd}>
-                    <ExcelIcon className={Icon} />
-                  </Motion.button>
-                  <Motion.button onClick={() => verFactura(factura._id, 'pdf')} variants={variantButton} className= {buttonAdd}>
-                   <VistaIcon className={Icon} />
-                  </Motion.button>
-                 </div>
-                </td>
-              </Motion.tr>
-            ))}
-          </tbody>
-        </table>
+      <VistaPreviaModal
+        visible={showPreviewModal}
+        onClose={() => {
+          setShowPreviewModal(false);
+          if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+          setPreviewUrl(null);
+        }}
+        previewUrl={previewUrl}
+        tipo={tipoArchivo}
+      />
+
+      {loading ? (
+        <SkeletonTable />
+      ) : (
+        <ModalTabla
+          columnas={columnas}
+          datos={filas}
+          acciones={[
+            {
+              label: "PDF",
+              onClick: (fila) => descargarArchivo(fila._id, 'pdf'),
+              className: buttonAdd,
+              Icono: PdfIcon
+            },
+            {
+              label: "Excel",
+              onClick: (fila) => descargarArchivo(fila._id, 'excel'),
+              className: buttonAdd,
+              Icono: ExcelIcon
+            },
+            {
+              label: "Vista Previa",
+              onClick: (fila) => verFactura(fila._id, 'pdf'),
+              className: buttonAdd,
+              Icono: VistaIcon
+            }
+          ]}
+        />
+      )}
     </div>
   );
 }
