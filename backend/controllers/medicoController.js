@@ -1,88 +1,105 @@
 const medicoSchema = require('../models/medico');
 const mongoose = require('mongoose');
-exports.listarMedicos = async (req, res) => {
-    try {
-        const medicos = await medicoSchema.find();
-        res.json(medicos);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: 'Error al obtener los medicos' });
-    }
-}
+const logAction = require('../utils/logAction');
+const catchAsync = require('../utils/catchAsync');
+const AppError = require('../utils/AppError');
 
-exports.crearMedico = async (req, res) => {
-    const crearMedico = new medicoSchema(req.body);
-    try {
-        await crearMedico.save();
-        res.status(201).json(crearMedico);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: 'Error al crear el medico' });
-    }
-}
+// 📋 Listar médicos con filtro opcional
+exports.listarMedicos = catchAsync(async (req, res, next) => {
+  const { campo, valor } = req.query;
+  let filtro = {};
 
-exports.BuscarMedicoPorId = async (req, res) => {
-    const { id } = req.params;
-    try {
-        const medico = await medicoSchema.findById(id);
-        if (!medico) {
-            return res.status(404).json({ error: 'Medico no encontrado' });
-        }
-        res.json(medico);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: 'Error al obtener el medico' });
-    }
-}   
+  if (campo && valor) {
+    filtro[campo] = new RegExp(valor, 'i');
+  }
 
-exports.actualizarMedico = async (req, res) => {
+  const medicos = await medicoSchema.find(filtro);
+  res.json(medicos);
+});
+
+// ➕ Crear médico
+exports.crearMedico = catchAsync(async (req, res, next) => {
+  const crearMedico = new medicoSchema(req.body);
+  await crearMedico.save();
+
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Médico registrado: ${crearMedico.nombre} ${crearMedico.apellidoPaterno}`,
+    req,
+    io: req.app.get('io')
+  });
+
+  res.status(201).json(crearMedico);
+});
+
+// 🔍 Buscar médico por ID
+exports.BuscarMedicoPorId = catchAsync(async (req, res, next) => {
   const { id } = req.params;
 
-
-    console.log('ID recibido:', req.params.id);
-    console.log('Payload recibido:', req.body);
-  // Validación estricta del ObjectId
   if (!mongoose.Types.ObjectId.isValid(id)) {
-    return res.status(400).json({ error: 'ID inválido para MongoDB' });
+    return next(new AppError('ID inválido para MongoDB', 400));
   }
 
-  try {
-    const actualizado = await medicoSchema.findByIdAndUpdate(id, req.body, { new: true });
-    if (!actualizado) {
-      return res.status(404).json({ error: 'Médico no encontrado' });
-    }
-    res.json(actualizado);
-  } catch (error) {
-    console.error('Error al actualizar médico:', error.message);
-    res.status(500).json({ error: 'Error interno al actualizar médico' });
+  const medico = await medicoSchema.findById(id);
+  if (!medico) {
+    return next(new AppError('Médico no encontrado', 404));
   }
-};
 
- 
+  res.json(medico);
+});
 
-exports.eliminarMedico = async (req, res) => {
+// ✏️ Actualizar médico
+exports.actualizarMedico = catchAsync(async (req, res, next) => {
   const { id } = req.params;
 
-  // Validar el ID
+  console.log('ID recibido para actualización:', id);
+  console.log('Payload recibido:', req.body);
+
   if (!mongoose.Types.ObjectId.isValid(id)) {
-    console.warn('ID inválido para MongoDB');
-    return res.status(400).json({ error: 'ID inválido' });
+    return next(new AppError('ID inválido para MongoDB', 400));
   }
 
-  try {
-    const medicoEliminado = await medicoSchema.findByIdAndDelete(id);
-
-    if (!medicoEliminado) {
-      return res.status(404).json({ error: 'Médico no encontrado' });
-    }
-
-    console.log('✅ Médico eliminado:', medicoEliminado);
-    res.status(200).json({ mensaje: 'Médico eliminado correctamente' });
-  } catch (error) {
-    console.error('❌ Error al eliminar médico:', error);
-    res.status(500).json({ error: 'Error interno al eliminar médico' });
+  const actualizado = await medicoSchema.findByIdAndUpdate(id, req.body, { new: true });
+  if (!actualizado) {
+    return next(new AppError('Médico no encontrado', 404));
   }
-};
+  
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Médico actualizado: ${actualizado.nombre} ${actualizado.apellidoPaterno}`,
+    req,
+    io: req.app.get('io')
+  });
+
+  res.json(actualizado);
+});
+
+// 🗑️ Eliminar médico
+exports.eliminarMedico = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return next(new AppError('ID inválido para MongoDB', 400));
+  }
+
+  const medicoEliminado = await medicoSchema.findByIdAndDelete(id);
+  if (!medicoEliminado) {
+    return next(new AppError('Médico no encontrado', 404));
+  }
+
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Médico eliminado: ${medicoEliminado.nombre} ${medicoEliminado.apellidoPaterno}`,
+    req,
+    io: req.app.get('io')
+  });
+
+  console.log('✅ Médico eliminado:', medicoEliminado);
+  res.status(200).json({ mensaje: 'Médico eliminado correctamente' });
+});
 
 
 

@@ -35,6 +35,9 @@ const cotizacionesSchema = new mongoose.Schema({
   ticket: { type: String, required: false },
   observaciones: { type: String, required: false, trim: true },
   activo: { type: Boolean, default: true },
+  
+  facturada: { type: Boolean, default: false },
+  facturaId: { type: mongoose.Schema.Types.ObjectId, ref: 'factura', default: null },
 
 }, { timestamps: true });
 

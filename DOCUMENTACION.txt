@@ -1,0 +1,74 @@
+DOCUMENTACION TECNICA: PROYECTO DASHBOARD INVOICING
+====================================================
+
+1. RESUMEN DEL PROYECTO
+-----------------------
+El sistema es una plataforma de gestion administrativa y facturacion electronica (CFDI 4.0) diseñada para el sector medico/administrativo. 
+Stack tecnologico: MERN (MongoDB, Express, React, Node.js).
+
+2. ARQUITECTURA DEL SISTEMA
+---------------------------
+
+2.1 Estructura del Backend (/backend)
+- models/: Definiciones de esquemas de MongoDB.
+- controllers/: Logica de negocio y procesamiento de datos.
+- routes/: Definicion de los endpoints de la API.
+- middleware/: Funciones intermedias de seguridad (JWT).
+- utils/: Generacion de PDF, Excel, XML y logs.
+- validators/: Validacion de datos con Joi.
+- socketHandlers/: Gestion de tiempo real (Socket.io).
+
+2.2 Estructura del Frontend (/frontend)
+- views/pages/: Pantallas principales (Dashboard, Facturas, etc).
+- views/components/: Componentes de interfaz reutilizables.
+- api/: Clientes de Axios para comunicacion con el servidor.
+- hooks/: Logica de estado reactiva personalizada.
+
+
+3. DEPENDENCIAS Y TECNOLOGIAS
+-----------------------------
+
+BACKEND:
+- express: Servidor web.
+- mongoose: Base de datos MongoDB.
+- jsonwebtoken: Seguridad y tokens.
+- joi: Validacion de datos.
+- pdfkit: Generacion de PDF.
+- exceljs: Generacion de Excel.
+- socket.io: Real-time.
+- argon2: Hashing de claves.
+- xml2js: Manejo de CFDI (XML).
+
+FRONTEND:
+- react: Biblioteca de UI.
+- axios: Cliente API.
+- tailwindcss: Diseño y estilos.
+- framer-motion: Animaciones.
+- recharts: Graficos de estadisticas.
+- react-hook-form: Formularios.
+- zod: Validacion de tipos.
+
+
+4. MODULOS PRINCIPALES
+----------------------
+- Facturacion CFDI 4.0: Generacion y timbrado.
+- Asistente Magico: Autocompletado inteligente de facturas.
+- Gestion de Clientes y Pacientes: Control administrativo.
+- Bitacora: Auditoria de seguridad de todas las acciones.
+- Dashboard: Metricas y visualizacion de datos.
+
+
+5. INSTRUCCIONES DE EJECUCION
+-----------------------------
+Ejecutar en la raiz:
+npm run dev
+
+
+6. SEGURIDAD
+------------
+- Rutas protegidas por JWT.
+- Validacion estricta de datos fiscales para cumplimiento SAT.
+- Registro automatico de IP y Usuario en cada accion.
+
+====================================================
+Documento generado el 2026-02-01

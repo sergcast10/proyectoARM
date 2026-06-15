@@ -15,12 +15,16 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), svgr()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './frontend/src')
+        '@': path.resolve(__dirname, './src')
       }
     },
     server: {
       host: '0.0.0.0',
-      port: parseInt(env.VITE_PORT)
+      port: parseInt(env.VITE_PORT) || 5000,
+      hmr: {
+        host: 'localhost',
+        protocol: 'ws'
+      }
     }
   };
 });

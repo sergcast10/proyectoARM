@@ -1,0 +1,10 @@
+packages:
+  - '.'
+  - 'backend'
+  - 'frontend'
+
+allowBuilds:
+  argon2: true
+
+onlyBuiltDependencies:
+  - argon2

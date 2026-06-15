@@ -27,6 +27,12 @@ const facturaSchema = new mongoose.Schema({
     required: true,
     trim: true
   },
+  formaPago: {
+    type: String,
+    required: true,
+    trim: true,
+    default: '01' // Efectivo por defecto
+  },
   Moneda: {
     type: String,
     required: true,
@@ -39,17 +45,17 @@ const facturaSchema = new mongoose.Schema({
   },
   comentarios: {
     type: String,
-    required: true,
+    required: false,
     trim: true
   },
   TipoRelacion: {
     type: String,
-    required: true,
+    required: false,
     trim: true
   },
   cveConfirmacion: {
     type: String,
-    required: true,
+    required: false,
     trim: true
   },
   // si es factura o recibo
@@ -118,12 +124,18 @@ const facturaSchema = new mongoose.Schema({
  
   CFDI: {
     type: String,
-    required: true,
+    required: false,
     trim: true
+  },
+  usoCFDI: {
+    type: String,
+    required: true,
+    trim: true,
+    default: 'G03'
   },
   CuentasBancarias: {
     type: String,
-    required: true,
+    required: false,
     trim: true
   },
   Calle: {
@@ -158,7 +170,7 @@ const facturaSchema = new mongoose.Schema({
   },
   corresponsal: {
     type: String,
-    required: true,
+    required: false,
     trim: true
   },
 
@@ -175,7 +187,11 @@ const facturaSchema = new mongoose.Schema({
       cantidad: { type: Number, required: true, default: 1 },
       precioUnitario: { type: Number, required: true },
       iva: { type: Number, default: 16 },
-      total: { type: Number, required: true }
+      total: { type: Number, required: true },
+      // ✅ Nuevos campos obligatorios SAT
+      claveProdServ: { type: String, required: true, default: '85121500' }, // Ejemplo: Servicios de consulta médica
+      claveUnidad: { type: String, required: true, default: 'E48' },      // Unidad de servicio
+      objetoImp: { type: String, required: true, default: '02' }          // Sí objeto de impuesto
     }
   ],
   // ✅ Totales calculados
@@ -223,18 +239,56 @@ const facturaSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
-  pdf: {
-    data: Buffer,
-    contentType: String
+  pdfPath: { type: String, trim: true },
+  excelPath: { type: String, trim: true },
+  xmlPath: { type: String, trim: true },
+  // 🏁 Campos de Timbrado SAT
+  timbrada: {
+    type: Boolean,
+    default: false
   },
-  excel: {
-    data: Buffer,
-    contentType: String
-  }
+  uuid: {
+    type: String,
+    trim: true
+  },
+  selloCFDI: {
+    type: String,
+    trim: true
+  },
+  selloSAT: {
+    type: String,
+    trim: true
+  },
+  fechaTimbrado: {
+    type: Date
+  },
+  modoPrueba: { type: Boolean, default: false },
+
+  // 🚫 Campos de Cancelación
+  cancelada: {
+    type: Boolean,
+    default: false
+  },
+  motivoCancelacion: {
+    type: String,
+    trim: true
+  },
+  fechaCancelacion: {
+    type: Date
+  },
+  
+  cotizacionId: { type: mongoose.Schema.Types.ObjectId, ref: 'cotizaciones', default: null }
 }, {
   timestamps: true,
   toJSON: { getters: true }
 });
+
+// 🚀 Índices robustos para facturación
+facturaSchema.index({ uuid: 1 });
+facturaSchema.index({ rfc: 1 });
+facturaSchema.index({ fechaEmision: -1 });
+facturaSchema.index({ serie: 1, folio: 1 });
+facturaSchema.index({ timbrada: 1 });
 
 facturaSchema.path('numero').validate(async function (value) {
   if (!value) return true;

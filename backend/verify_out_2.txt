@@ -1,0 +1,6 @@
+--- REFINED SECURITY VERIFICATION ---
+Ô£à API Key Missing -> 401
+ÔØî Valid API Key -> 500. Body: {"error":"Error interno al procesar el resultado"}
+Ô£à Login Wrong Password -> 401 + Generic Error
+Ô£à Login Non-existent User -> 401 + Generic Error
+--- VERIFICATION COMPLETE ---

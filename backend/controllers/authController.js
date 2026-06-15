@@ -23,8 +23,8 @@ const login = async (req, res) => {
 
     if (!usuario) 
     {
-      console.warn('🔴 Usuario no encontrado:', req.body.nickname);
-      return res.status(400).json({ error: 'Usuario no encontrado' });
+      console.warn('🔴 Intento de login fallido: Usuario no encontrado', req.body.nickname);
+      return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
     }
 
     console.log('🧪 Validando contraseña...');
@@ -32,8 +32,8 @@ const login = async (req, res) => {
 
     if (!passwordValida) 
     {
-      console.warn('🔴 Contraseña incorrecta para:', req.body.nickname);
-      return res.status(400).json({ error: 'Contraseña incorrecta' });
+      console.warn('🔴 Intento de login fallido: Contraseña incorrecta para:', req.body.nickname);
+      return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
     }
 
     console.log('🧪 Generando token...');
@@ -49,7 +49,12 @@ const login = async (req, res) => {
     });
 
     console.log('✅ Login exitoso para:', usuario.nickname);
-    res.json({ token });
+    res.json({ 
+      token, 
+      rol: usuario.rol, 
+      referenciaId: usuario.referenciaId, 
+      nickname: usuario.nickname 
+    });
   }
   
   catch (err) 

@@ -1,9 +1,5 @@
 const mongoose = require('mongoose');
 const EstudioClinicoSchema = new mongoose.Schema({
-    _id: {
-        type: String,
-        required: true
-      },
       codigoEstudio: {
         type: String,
         required: true

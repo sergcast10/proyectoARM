@@ -1,5 +1,6 @@
 const medico = require('../models/medico');
 const Orden = require('../models/ordenes');
+const logAction = require('../utils/logAction');
 
 exports.filtrarServiciosOrdenados = async (req, res) => {
   console.log('📥 Filtro recibido:', req.query); // ✅ log defensivo
@@ -68,11 +69,23 @@ exports.filtrarServiciosOrdenados = async (req, res) => {
 exports.obtenerOrdenes = async (req, res) => {
     try 
     {
-        const ordenes = await Orden.find();
+        const { campo, valor } = req.query;
+        let filtro = {};
+
+        if (campo && valor) {
+          if (campo === 'cliente' || campo === 'paciente') {
+            filtro[`${campo}.nombre`] = new RegExp(valor, 'i');
+          } else {
+            filtro[campo] = new RegExp(valor, 'i');
+          }
+        }
+
+        const ordenes = await Orden.find(filtro).sort({ createdAt: -1 });
         res.json(ordenes);
     } 
     catch (error) 
     {
+        console.error('Error al obtener órdenes:', error);
         res.status(500).json({ error: 'Error al obtener ordenes' });
     }
 };
@@ -81,6 +94,15 @@ exports.crearOrden = async (req, res) => {
   try {
     console.log('📦 Payload recibido:', JSON.stringify(req.body, null, 2));
     const nuevaOrden = await Orden.create(req.body);
+    
+    await logAction({
+      userId: req.user?.id || null,
+      nickname: req.user?.nickname || 'Sistema',
+      action: `Nueva orden creada: ${nuevaOrden.cliente?.nombre || 'Cliente'}`,
+      req,
+      io: req.app.get('io')
+    });
+
     res.status(201).json(nuevaOrden);
   } catch (error) {
     console.error('🛡️ Error al crear orden:', error);
@@ -111,6 +133,15 @@ exports.actualizarOrden = async (req, res) => {
         {
             return res.status(404).json({ error: 'Orden no encontrada' });
         }
+
+        await logAction({
+          userId: req.user?.id || null,
+          nickname: req.user?.nickname || 'Sistema',
+          action: `Orden actualizada: ${ordenActualizada.cliente?.nombre || 'ID: ' + ordenActualizada._id}`,
+          req,
+          io: req.app.get('io')
+        });
+
         res.json(ordenActualizada);
     } 
     catch (error) 
@@ -127,6 +158,15 @@ exports.eliminarOrden = async (req, res) => {
         {
             return res.status(404).json({ error: 'Orden no encontrada' });
         }
+
+        await logAction({
+          userId: req.user?.id || null,
+          nickname: req.user?.nickname || 'Sistema',
+          action: `Orden eliminada: ${ordenEliminada.cliente?.nombre || 'ID: ' + ordenEliminada._id}`,
+          req,
+          io: req.app.get('io')
+        });
+
         res.status(204).send();
     } 
     catch (error) 

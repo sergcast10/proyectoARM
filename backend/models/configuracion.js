@@ -7,6 +7,12 @@ const configuracionSchema = new mongoose.Schema({
     trim: true,
     default: 'UNIDAD DE DIAGNOSTICO SALUD+PLUS'
   },
+  razonSocial: {
+    type: String,
+    required: true,
+    trim: true,
+    default: 'UNIDAD DE DIAGNOSTICO SALUD+PLUS'
+  },
   rfc: {
     type: String,
     required: true,

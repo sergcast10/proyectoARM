@@ -1,80 +1,116 @@
 const Usuario = require('../models/usuario');
+const logAction = require('../utils/logAction');
+const catchAsync = require('../utils/catchAsync');
+const AppError = require('../utils/AppError');
 
-exports.obtenerUsuarios = async (req, res) => {
-  try {
-    const usuarios = await Usuario.find();
-    res.json(usuarios);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
+exports.obtenerUsuarios = catchAsync(async (req, res, next) => {
+  const { campo, valor } = req.query;
+  let filtro = {};
+
+  if (campo && valor) {
+    // 🛡️ Sanitizar valor para evitar inyección NoSQL vía Regex
+    const sanitizedValue = valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filtro[campo] = new RegExp(sanitizedValue, 'i');
   }
-};
 
-exports.crearUsuario = async (req, res) => {
-  try {
-    const { nombre, nickname, email, password, rol } = req.body;
+  const usuarios = await Usuario.find(filtro).select('-password'); // 🛡️ Nunca devolver passwords
+  res.json(usuarios);
+});
 
-    const existeNickname = await Usuario.findOne({ nickname });
-    const existeEmail = await Usuario.findOne({ email });
+exports.crearUsuario = catchAsync(async (req, res, next) => {
+  const { nombre, nickname, email, password, rol } = req.body;
 
-    if (existeNickname) {
-      return res.status(400).json({ error: 'El nickname ya está en uso' });
-    }
-    if (existeEmail) {
-      return res.status(400).json({ error: 'El email ya está en uso' });
-    }
+  const existeNickname = await Usuario.findOne({ nickname });
+  const existeEmail = await Usuario.findOne({ email });
 
-    const nuevoUsuario = new Usuario({
-      nombre,
-      nickname,
-      email,
-      password,
-      rol,
-      activo: true
-    });
-
-    await nuevoUsuario.save();
-    res.status(201).json(nuevoUsuario);
-  } catch (error) {
-    if (error.code === 11000) {
-      return res.status(400).json({ error: 'Nickname duplicado' });
-    }
-    res.status(400).json({ error: error.message });
+  if (existeNickname) {
+    return next(new AppError('El nickname ya está en uso', 400));
   }
-};
+  if (existeEmail) {
+    return next(new AppError('El email ya está en uso', 400));
+  }
 
-exports.actualizarUsuario = async (req, res) => {
-  try 
-  {
-    const { nickname, email } = req.body;
-    const { id } = req.params;
+  const nuevoUsuario = new Usuario({
+    nombre,
+    nickname,
+    email,
+    password,
+    rol,
+    activo: true
+  });
 
-    const existeNickname = await Usuario.findOne({ nickname, _id: { $ne: id } });
-    const existeEmail = await Usuario.findOne({ email, _id: { $ne: id } });
-
-    if (existeNickname) 
-    {
-      return res.status(400).json({ error: 'El nickname ya está en uso' });
-    }
-    if (existeEmail) 
-    {
-      return res.status(400).json({ error: 'El email ya está en uso' });
-    }
-
-    const usuarioActualizado = await Usuario.findByIdAndUpdate(id, req.body, { new: true });
-    res.json(usuarioActualizado);
-  } 
+  await nuevoUsuario.save();
   
-  catch (error) 
-  {
-    res.status(400).json({ error: error.message });
-  }
-};
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Usuario creado: ${nuevoUsuario.nickname}`,
+    req,
+    io: req.app.get('io')
+  });
 
-exports.eliminarUsuario = async (req, res) => {
-  try {
-    await Usuario.findByIdAndDelete(req.params.id);
-    res.json({ mensaje: 'Usuario eliminado' });
-  } catch (error) {
-    res.status(400).json({ error: error.message });
+  res.status(201).json(nuevoUsuario);
+});
+
+exports.actualizarUsuario = catchAsync(async (req, res, next) => {
+  const { nickname, email } = req.body;
+  const { id } = req.params;
+
+  const existeNickname = await Usuario.findOne({ nickname, _id: { $ne: id } });
+  const existeEmail = await Usuario.findOne({ email, _id: { $ne: id } });
+
+  if (existeNickname) 
+  {
+    return next(new AppError('El nickname ya está en uso', 400));
   }
-};
+  if (existeEmail) 
+  {
+    return next(new AppError('El email ya está en uso', 400));
+  }
+
+  const { nombre, password, rol, activo } = req.body;
+  const updateData = {};
+  if (nombre) updateData.nombre = nombre;
+  if (nickname) updateData.nickname = nickname;
+  if (email) updateData.email = email;
+  if (password) updateData.password = password;
+  if (rol && req.user.rol === 'admin') updateData.rol = rol; // Solo admin cambia roles
+  if (typeof activo === 'boolean') updateData.activo = activo;
+
+  const usuarioActualizado = await Usuario.findByIdAndUpdate(id, updateData, { 
+    new: true,
+    runValidators: true 
+  });
+  
+  if (!usuarioActualizado) {
+    return next(new AppError('No se encontró el usuario con ese ID', 404));
+  }
+
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Usuario actualizado: ${usuarioActualizado.nickname}`,
+    req,
+    io: req.app.get('io')
+  });
+
+  res.json(usuarioActualizado);
+});
+
+exports.eliminarUsuario = catchAsync(async (req, res, next) => {
+  const usuarioEliminado = await Usuario.findByIdAndDelete(req.params.id);
+  
+  if (!usuarioEliminado) {
+    return next(new AppError('No se encontró el usuario con ese ID', 404));
+  }
+
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Usuario eliminado: ${usuarioEliminado.nickname}`,
+    req,
+    io: req.app.get('io')
+  });
+
+  res.json({ mensaje: 'Usuario eliminado' });
+});

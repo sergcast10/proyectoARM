@@ -12,12 +12,12 @@ const preguntar = (texto) => new Promise((resolve) => rl.question(texto, resolve
 (async () => {
   console.log('🧪 Generador de usuario para Mongo Express\n');
 
-  const nombre = await preguntar('Nombre completo: ');
-  const nickname = await preguntar('Nickname único: ');
-  const email = await preguntar('Email: ');
-  const passwordPlano = await preguntar('Contraseña en texto plano: ');
-  const rol = await preguntar('Rol (admin/cliente): ');
-  const activo = await preguntar('¿Activo? (true/false): ');
+  const nombre = (await preguntar('Nombre completo (por defecto: Administrador Maestro): ')) || 'Administrador Maestro';
+  const nickname = (await preguntar('Nickname único (por defecto: admin): ')) || 'admin';
+  const email = (await preguntar('Email (por defecto: admin@hospital.com): ')) || 'admin@hospital.com';
+  const passwordPlano = (await preguntar('Contraseña en texto plano (por defecto: Admin1234!): ')) || 'Admin1234!';
+  const rol = (await preguntar('Rol (admin/cliente, por defecto: admin): ')) || 'admin';
+  const activo = (await preguntar('¿Activo? (true/false, por defecto: true): ')) || 'true';
 
   const hash = await argon2.hash(passwordPlano);
 
