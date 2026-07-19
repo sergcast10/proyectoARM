@@ -2,21 +2,19 @@ services:
 
   frontend:
     container_name: dashboard-frontend
+    image: dashboard-frontend:latest
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL}
-        VITE_PORT: ${PORT_FRONTEND}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000/api}
+        VITE_PORT: ${PORT_FRONTEND:-5200}
 
     ports:
-      - "${PORT_FRONTEND}:80"  # Map 5200 (external) to 80 (nginx internal)
-    # ✅ Carga de entorno institucional
-    env_file:
-      - ./frontend/.env.production
+      - "${PORT_FRONTEND:-5200}:80"  # Map external port to 80 (nginx internal)
     environment:
-      - VITE_API_URL=${VITE_API_URL}
-      - VITE_PORT=${PORT_FRONTEND}
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:3000/api}
+      - VITE_PORT=${PORT_FRONTEND:-5200}
 
     # ✅ Red única para comunicación interna
     networks:
@@ -31,26 +29,27 @@ services:
 
   backend:
     container_name: dashboard-backend
+    image: dashboard-backend:latest
     build: ./backend
 
-    # ✅ Carga de entorno institucional
-    env_file:
-      - ./backend/.env.production
-
-    # ✅ Variables necesarias para conexión a Mongo
+    # ✅ Variables de entorno inyectadas dinámicamente con valores predeterminados por si no hay .env
     environment:
-      - MONGO_URI=${MONGO_URI}
-      - PORT=${PORT_BACKEND}
-      - JWT_SECRET=${JWT_SECRET}
-      - SESSION_SECRET=${SESSION_SECRET}
-      - WHO_CLIENT_ID=${WHO_CLIENT_ID}
-      - WHO_CLIENT_SECRET=${WHO_CLIENT_SECRET}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - FRONTEND_URL=${FRONTEND_URL}
+      - PORT=${PORT_BACKEND:-3000}
+      - NODE_ENV=production
+      - MONGO_URI=${MONGO_URI:-mongodb://mongo:27017/dashboardDB}
+      - JWT_SECRET=${JWT_SECRET:-prod_secret_token_123456}
+      - SESSION_SECRET=${SESSION_SECRET:-prod_secret_session_secure_789}
+      - MACHINE_API_KEY=${MACHINE_API_KEY:-MI_CLAVE_SECRETA_123}
+      - WHO_CLIENT_ID=${WHO_CLIENT_ID:-64ddadb8-ceb8-463a-aa61-b53128471864_e0b55810-320c-4c5e-ac60-6feca9e66f3f}
+      - WHO_CLIENT_SECRET=${WHO_CLIENT_SECRET:-rtQVOlceUR07cgkISxwrpMeWMWawiS0M6/CFg2154GM=}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-AIzaSyBe3ZkYBCjoi7krhTmQkcqOPf5JFjjO0L4}
+      - FRONTEND_PRODUCTION_ORIGIN=${FRONTEND_PRODUCTION_ORIGIN:-http://localhost:5200}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5200}
+      - FACTURAPI_KEY=${FACTURAPI_KEY:-sk_live_tu_llave_aqui}
 
     # ✅ Exposición directa del puerto backend
     ports:
-      - "${PORT_BACKEND}:${PORT_BACKEND}"
+      - "3000:3000"
 
     # ✅ Reinicio automático en caso de fallo
     restart: unless-stopped
@@ -65,13 +64,14 @@ services:
 
     # ✅ Healthcheck defensivo
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:${PORT_BACKEND}/api/health || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
 
   mongo:
     container_name: mongo
+    image: dashboard-mongo:latest
     build:
       context: ./infra/mongo
       dockerfile: Dockerfile.mongo
@@ -79,7 +79,7 @@ services:
 
     # ✅ Exposición directa del puerto Mongo
     ports:
-      - "${MONGO_URI_PORT}:${MONGO_URI_PORT}"
+      - "27017:27017"
     command: >
       mongod --quiet
              --setParameter diagnosticDataCollectionEnabled=false
@@ -111,7 +111,7 @@ services:
     # ✅ Configuración directa sin proxy
     environment:
       - ME_CONFIG_MONGODB_SERVER=mongo
-      - ME_CONFIG_MONGODB_PORT=${MONGO_URI_PORT}
+      - ME_CONFIG_MONGODB_PORT=27017
       - ME_CONFIG_MONGODB_ENABLE_ADMIN=true
 
     ports:

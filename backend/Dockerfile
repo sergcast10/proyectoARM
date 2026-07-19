@@ -11,15 +11,9 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
     MONGO_URI=mongodb://mongo:27017/dashboardDB \
-    JWT_SECRET="" \
-    SESSION_SECRET="" \
-    MACHINE_API_KEY="" \
-    WHO_CLIENT_ID="" \
-    WHO_CLIENT_SECRET="" \
-    GEMINI_API_KEY="" \
     FRONTEND_URL=http://localhost:5200 \
-    FRONTEND_PRODUCTION_ORIGIN=http://localhost:5200 \
-    FACTURAPI_KEY=""
+    FRONTEND_PRODUCTION_ORIGIN=http://localhost:5200
+
 
 # Copia dependencias y las instala
 COPY package*.json ./

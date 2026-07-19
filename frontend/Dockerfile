@@ -12,7 +12,7 @@ WORKDIR /app
 
 # ✅ Copia lockfile y dependencias
 COPY ./package*.json ./
-RUN npm ci --prefer-offline
+RUN npm install
 
 # ✅ Copia el resto del código
 COPY . ./

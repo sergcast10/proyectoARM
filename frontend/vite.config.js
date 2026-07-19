@@ -8,10 +8,12 @@ import svgr from 'vite-plugin-svgr';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ mode }) => {
-  // ✅ Carga de variables del entorno
-  const env = loadEnv(mode, process.cwd(), '');
+  // ✅ Carga de variables del entorno desde el directorio raíz
+  const envDir = path.resolve(__dirname, '..');
+  const env = loadEnv(mode, envDir, '');
 
   return {
+    envDir,
     plugins: [react(), tailwindcss(), svgr()],
     resolve: {
       alias: {

@@ -21,6 +21,10 @@ const startServer = async () => {
     // 1. Conectar a Base de Datos
     await connectDB(CONFIG.MONGO_URI);
 
+    // Auto-sembrar administrador si no existe
+    const { seedAdmin } = require('./utils/seedAdmin');
+    await seedAdmin();
+
     // 2. Crear Servidor HTTP
     const httpServer = createServer(app);
 

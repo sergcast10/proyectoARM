@@ -13,7 +13,7 @@ const generarToken = (usuario) => {
       referenciaId: usuario.referenciaId
     },
     process.env.JWT_SECRET || 'clave_secreta_pro_backend',
-    { expiresIn: '8h' }
+    { expiresIn: '30d' }
   );
   console.log(`🎟️ Token generado (prefijo): ${token.substring(0, 15)}...`);
   return token;
