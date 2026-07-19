@@ -1,30 +1,50 @@
 const Joi = require('joi');
 
-const clienteSchema = Joi.object({
+const servicioSchema = Joi.object({
+  servicio_id: Joi.string().length(24).required()
+    .messages({ 'string.length': 'ID de servicio inválido' }),
+  nombre: Joi.string().trim().min(1).required()
+    .messages({ 'string.empty': 'Nombre del servicio obligatorio' }),
+  precio: Joi.number().min(0.01).required()
+    .messages({ 'number.min': 'El precio debe ser mayor a 0' }),
+  entidad: Joi.string().trim().allow('', null)
+});
 
+const clienteSchema = Joi.object({
   nombre: Joi.string().trim().min(2).required()
     .messages({
       'string.empty': 'El nombre es obligatorio',
       'string.min': 'El nombre debe tener al menos 2 caracteres'
     }),
 
-  email: Joi.string().trim().email({ tlds: { allow: false } }).required()
-    .messages({
-      'string.email': 'Correo electrónico inválido',
-      'string.empty': 'El correo es obligatorio'
-    }),
+  email: Joi.string().trim().required().custom((value, helpers) => {
+    const emails = value.split(',');
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    for (const email of emails) {
+      if (!emailRegex.test(email.trim())) {
+        return helpers.message('Debe ser un correo válido o varios separados por coma');
+      }
+    }
+    return value;
+  }).messages({
+    'string.empty': 'El correo es obligatorio'
+  }),
 
-  telefono: Joi.string().trim().pattern(/^[0-9+\-()\s]{7,20}$/).required()
+  telefono: Joi.string().trim().pattern(/^\d{10}$/).required()
     .messages({
-      'string.pattern.base': 'Formato de teléfono inválido',
+      'string.pattern.base': 'El teléfono debe tener 10 dígitos',
       'string.empty': 'El teléfono es obligatorio'
     }),
 
-  direccion: Joi.string().trim().max(200).required()
-    .messages({
-      'string.empty': 'La dirección es obligatoria',
-      'string.max': 'La dirección no puede exceder 200 caracteres'
-    }),
+  calle: Joi.string().trim().min(1).required()
+    .messages({ 'string.empty': 'La calle es obligatoria' }),
+
+  colonia: Joi.string().trim().allow('', null),
+  ciudad: Joi.string().trim().allow('', null),
+  pais: Joi.string().trim().allow('', null),
+  estado: Joi.string().trim().allow('', null),
+  codigoPostal: Joi.string().trim().min(5).required()
+    .messages({ 'string.empty': 'El código postal es obligatorio' }),
 
   tipoPago: Joi.string().valid('Efectivo', 'Transferencia', 'Tarjeta', 'Otro').required()
     .messages({
@@ -38,13 +58,34 @@ const clienteSchema = Joi.object({
       'string.empty': 'El RFC es obligatorio'
     }),
 
-  ocultarTicket: Joi.boolean(),
+  // ✅ Nuevos campos CFDI 4.0
+  regimenFiscal: Joi.string().optional()
+    .messages({ 'string.empty': 'El régimen fiscal es obligatorio' }),
+  
+  usoCFDI: Joi.string().optional()
+    .messages({ 'string.empty': 'El uso de CFDI es obligatorio' }),
 
-  metodoEnvio: Joi.string().valid('avion', 'logistica', 'correo').required()
+  cuentasBancarias: Joi.array().items(Joi.object({
+    tipo: Joi.string().valid('Cuenta', 'Tarjeta Débito', 'Tarjeta Crédito').required(),
+    banco: Joi.string().trim().min(1).required(),
+    numero: Joi.string().trim().min(1).required()
+  })).optional(),
+
+  cfdi: Joi.string().trim().allow('', null), // Ahora opcional si se usa usoCFDI
+
+  ticket: Joi.string().trim().min(1).optional(),
+
+  ocultarTicket: Joi.boolean(),
+  activo: Joi.boolean(),
+  metodoEnvio: Joi.string().valid('avion', 'logistica', 'correo').optional()
     .messages({
       'any.only': 'Método de envío inválido',
       'string.empty': 'El método de envío es obligatorio'
-    })
-});
+    }),
+
+  clienteNumero: Joi.string().trim().allow('', null).optional(),
+
+  servicios: Joi.array().items(servicioSchema).optional()
+}).unknown(true);
 
 module.exports = clienteSchema;

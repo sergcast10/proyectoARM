@@ -1,43 +1,25 @@
 const mongoose = require('mongoose');
+ 
+ const servicioCliente = new mongoose.Schema({
 
+   cliente: { type: String, required: true },
+   medico: { type: String, required: true },
+   precio: { type: Number, required: true },
+   iva: { type: Number, required: true, enum: [0,8,16] },
+   total: { type: Number, required: true },
+   
+ });
+ 
 const ordenesSchema = new mongoose.Schema({
-    idOrden: {
+
+    servicio:{
         type: String,
         required: true
     },
-    clave: {
-        type: String,
-        required: true,
-        unique: true
-    },
-    cliente: {
-        type: String,
-        required: true
-    },
-    paciente: {
-        type: mongoose.Schema.Types.ObjectId, ref: 'paciente',
-        required: true
-    },    
-    medico: {
-        type: String,
-        required: true
-    },
-    tarifa: {
-        type: Number,
-        required: true
-    },
-    direccion: {
-        type: String,
-        required: true
-    },
-    email :{
-        type: String,
-        required: true
-    },
-    padreTutor: {
-        type: String,
-        required: true
-    },
+    grupoServicio: [
+        servicioCliente
+    ],
+ 
         fechaCreacion: {
         type: Date,
         default: Date.now
@@ -46,6 +28,8 @@ const ordenesSchema = new mongoose.Schema({
         type: Date,
         default: Date.now    
     },
+},{
+    timestamps: true
 });
     
 

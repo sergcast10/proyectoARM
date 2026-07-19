@@ -1,25 +1,30 @@
-import { defineConfig } from 'vite';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import tailwindcss from '@tailwindcss/vite';
+import { defineConfig, loadEnv } from 'vite';
+import svgr from 'vite-plugin-svgr';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export default defineConfig(
-  {
-  plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, 'views'), // Para imports absolutos
+export default defineConfig(({ mode }) => {
+  // ✅ Carga de variables del entorno
+  const env = loadEnv(mode, process.cwd(), '');
+
+  return {
+    plugins: [react(), tailwindcss(), svgr()],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, './src')
+      }
+    },
+    server: {
+      host: '0.0.0.0',
+      port: parseInt(env.VITE_PORT) || 5000,
+      hmr: {
+        host: 'localhost',
+        protocol: 'ws'
+      }
     }
-  },
-  
-  server: 
-  {
-    open: true,
-    port: 5000,
-   
-  }
- 
-  
+  };
 });

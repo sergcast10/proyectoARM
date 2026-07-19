@@ -1,0 +1,139 @@
+services:
+
+  frontend:
+    container_name: dashboard-frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+        VITE_PORT: ${PORT_FRONTEND}
+
+    ports:
+      - "${PORT_FRONTEND}:80"  # Map 5200 (external) to 80 (nginx internal)
+    # ✅ Carga de entorno institucional
+    env_file:
+      - ./frontend/.env.production
+    environment:
+      - VITE_API_URL=${VITE_API_URL}
+      - VITE_PORT=${PORT_FRONTEND}
+
+    # ✅ Red única para comunicación interna
+    networks:
+      - dashboard_net
+
+    # ✅ Healthcheck defensivo
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:80 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  backend:
+    container_name: dashboard-backend
+    build: ./backend
+
+    # ✅ Carga de entorno institucional
+    env_file:
+      - ./backend/.env.production
+
+    # ✅ Variables necesarias para conexión a Mongo
+    environment:
+      - MONGO_URI=${MONGO_URI}
+      - PORT=${PORT_BACKEND}
+      - JWT_SECRET=${JWT_SECRET}
+      - SESSION_SECRET=${SESSION_SECRET}
+      - WHO_CLIENT_ID=${WHO_CLIENT_ID}
+      - WHO_CLIENT_SECRET=${WHO_CLIENT_SECRET}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - FRONTEND_URL=${FRONTEND_URL}
+
+    # ✅ Exposición directa del puerto backend
+    ports:
+      - "${PORT_BACKEND}:${PORT_BACKEND}"
+
+    # ✅ Reinicio automático en caso de fallo
+    restart: unless-stopped
+
+    # ✅ Dependencia directa de Mongo
+    depends_on:
+      - mongo
+
+    # ✅ Red única para comunicación interna
+    networks:
+      - dashboard_net
+
+    # ✅ Healthcheck defensivo
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:${PORT_BACKEND}/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  mongo:
+    container_name: mongo
+    build:
+      context: ./infra/mongo
+      dockerfile: Dockerfile.mongo
+
+
+    # ✅ Exposición directa del puerto Mongo
+    ports:
+      - "${MONGO_URI_PORT}:${MONGO_URI_PORT}"
+    command: >
+      mongod --quiet
+             --setParameter diagnosticDataCollectionEnabled=false
+
+    # ✅ Persistencia de datos
+    volumes:
+      - mongo_data:/data/db
+
+    # ✅ Inicialización de base institucional
+    environment:
+      - MONGO_INITDB_DATABASE=dashboardDB
+
+    restart: unless-stopped
+    networks:
+      - dashboard_net
+
+    # ✅ Healthcheck defensivo
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --eval 'db.adminCommand(\"ping\")' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+
+  mongo-express:
+    image: mongo-express
+    container_name: dashboard-mongo-express
+
+    # ✅ Configuración directa sin proxy
+    environment:
+      - ME_CONFIG_MONGODB_SERVER=mongo
+      - ME_CONFIG_MONGODB_PORT=${MONGO_URI_PORT}
+      - ME_CONFIG_MONGODB_ENABLE_ADMIN=true
+
+    ports:
+      - "8081:8081"
+
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+    restart: unless-stopped
+    networks:
+      - dashboard_net
+
+    # ✅ Healthcheck defensivo
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"const http = require('http'); http.get('http://localhost:8081/', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  mongo_data:
+
+networks:
+  dashboard_net:

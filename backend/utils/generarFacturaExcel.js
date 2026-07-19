@@ -1,168 +1,183 @@
 const ExcelJS = require('exceljs');
+const Configuracion = require('../models/configuracion');
 
+/**
+ * Genera un buffer de Excel para una factura con diseño premium.
+ * @param {Object} factura - Documento de la factura de MongoDB.
+ * @param {Object} [servicio] - Servicio opcional para compatibilidad legado.
+ */
 exports.generarFacturaExcel = async (factura, servicio = null) => {
+  const config = await Configuracion.findOne() || {};
   const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Factura', {
+    views: [{ showGridLines: false }] // 🎨 Quitar líneas de cuadrícula para un look limpio
+  });
 
-  // Helper: num seguro
-  const num = (v, d = 0) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : d;
+  // Colores corporativos (Indigo / Slate)
+  const colors = {
+    primary: '312E81', // Indigo
+    secondary: '475569', // Slate
+    light: 'F1F5F9',
+    white: 'FFFFFF',
+    border: 'E2E8F0',
+    zebra: 'F8FAFC'
   };
 
-  // Hoja principal: Factura
-  const sheet = workbook.addWorksheet('Factura');
+
+  // Configurar columnas base
   sheet.columns = [
-    { header: 'Campo', key: 'campo', width: 28 },
-    { header: 'Valor', key: 'valor', width: 42 }
+    { key: 'campo', width: 25 },
+    { key: 'valor', width: 50 },
+    { key: 'extra', width: 20 }
   ];
 
-  // Encabezado básico con defensivas
-  const rowsFactura = [
-    { campo: 'Cliente No', valor: factura?.clienteNumero ?? 'N/A' },
-    { campo: 'RFC', valor: factura?.rfc ?? 'N/A' },
-    { campo: 'Descripción del Servicio', valor: factura?.descripcionServicio ?? 'N/A' },
-    { campo: 'Régimen Fiscal', valor: factura?.regimenFiscal ?? 'N/A' },
-    { campo: 'Dirección Fiscal', valor: factura?.direccionFiscal ?? 'N/A' },
-    { campo: 'Serie', valor: factura?.serie ?? 'N/A' },
-    { campo: 'Folio', valor: factura?.folio ?? 'N/A' },
-    { campo: 'Lugar de Expedición', valor: factura?.lugarExpedicion ?? 'N/A' },
-    { campo: 'Fecha de Emisión', valor: factura?.fechaEmision ? new Date(factura.fechaEmision).toLocaleString() : 'N/A' },
-    { campo: 'Fecha de Certificación', valor: factura?.fechaCertificacion ? new Date(factura.fechaCertificacion).toLocaleString() : 'N/A' },
-    { campo: 'No. Certificado', valor: factura?.noCertificado ?? 'N/A' },
-    { campo: 'No. Certificado SAT', valor: factura?.noCertificadoSAT ?? 'N/A' },
-  ];
+  // --- 🏥 ENCABEZADO FISCAL PREMIUM ---
+  
+  // 1. Logo (Si existe)
+  if (config.logo?.data) {
+    try {
+      // Detectar extensión correcta
+      const mime = config.logo.contentType || 'image/png';
+      const extension = mime.split('/')[1] === 'jpeg' ? 'jpeg' : (mime.split('/')[1] || 'png');
 
-  sheet.addRows(rowsFactura);
-
-  // Separador
-  sheet.addRow({ campo: '', valor: '' });
-  sheet.addRow({ campo: 'Gracias por su preferencia', valor: '' });
-  const gRow = sheet.lastRow;
-  gRow.font = { italic: true };
-  sheet.addRow({ campo: '', valor: '' });
-
-  // Firma
-  sheet.addRow({ campo: 'Firma', valor: '__________________________' });
-  const fRow = sheet.lastRow;
-  fRow.font = { italic: true };
-
-  // Hoja de detalle (opcional)
-  const detalleSheet = workbook.addWorksheet('Detalle');
-
-  detalleSheet.columns = [
-    { header: 'Código', key: 'codigo', width: 18 },
-    { header: 'Descripción', key: 'descripcion', width: 36 },
-    { header: 'Periodo', key: 'periodo', width: 18 },
-    { header: 'Cantidad', key: 'cantidad', width: 16 },
-    { header: 'Unidad', key: 'unidad', width: 12 },
-    { header: 'Precio Unitario', key: 'precioUnitario', width: 18 },
-    { header: 'IVA (%)', key: 'iva', width: 12 },
-    { header: 'Subtotal', key: 'subtotal', width: 18 },
-    { header: 'Total', key: 'total', width: 18 },
-  ];
-
-  // Si te pasan un servicio único
-  if (servicio) {
-    const s = {
-      codigo: servicio.codigo ?? 'N/A',
-      descripcion: servicio.descripcion ?? factura?.descripcionServicio ?? 'Servicio',
-      periodo: servicio.periodo ?? '',
-      cantidad: num(servicio.cantidad, 1),
-      unidad: servicio.unidad ?? 'SERV',
-      precioUnitario: num(servicio.precioUnitario, 0),
-      iva: num(servicio.iva, 0),
-      total: servicio.total !== undefined && servicio.total !== null ? num(servicio.total, NaN) : NaN
-    };
-    const subtotal = s.cantidad * s.precioUnitario;
-    const totalCalc = Number.isFinite(s.total) ? s.total : subtotal * (1 + s.iva / 100);
-
-    detalleSheet.addRow({
-      codigo: s.codigo,
-      descripcion: s.descripcion,
-      periodo: s.periodo,
-      cantidad: s.cantidad,
-      unidad: s.unidad,
-      precioUnitario: s.precioUnitario,
-      iva: s.iva,
-      subtotal,
-      total: totalCalc
-    });
-
-    // Totales al pie
-    detalleSheet.addRow({});
-    detalleSheet.addRow({ descripcion: 'Subtotal', total: subtotal });
-    detalleSheet.addRow({ descripcion: 'IVA', total: subtotal * (s.iva / 100) });
-    detalleSheet.addRow({ descripcion: 'Total', total: totalCalc });
+      const imageId = workbook.addImage({
+        buffer: config.logo.data,
+        extension: extension,
+      });
+      sheet.addImage(imageId, {
+        tl: { col: 0, row: 0 },
+        ext: { width: 100, height: 60 }
+      });
+    } catch (e) { 
+        console.error('Error insertando logo Excel:', e.message); 
+        // Si falla el logo, continuamos sin él para evitar crash 500
+    }
   }
 
-  // Si prefieres manejar múltiples items (compatibilidad)
-  if (!servicio && Array.isArray(factura?.items) && factura.items.length) {
-    const rows = factura.items.map(item => {
-      const cantidad = num(item.cantidad, 0);
-      const precio = num(item.precio, 0);
-      const iva = num(item.iva, 0);
-      const subtotal = cantidad * precio;
-      const total = subtotal * (1 + iva / 100);
-      return {
-        codigo: item.codigo ?? '',
-        descripcion: item.descripcion ?? '',
-        periodo: item.periodo ?? '',
-        cantidad,
-        unidad: item.unidad ?? '',
-        precioUnitario: precio,
-        iva,
-        subtotal,
-        total
-      };
-    });
+  // 2. Información del Emisor (Columna Central)
+  const emisorRow = sheet.getRow(1);
+  emisorRow.getCell(2).value = config.razonSocial || config.nombreClinica || 'UNIDAD DE DIAGNÓSTICO';
+  emisorRow.getCell(2).font = { bold: true, size: 14, color: { argb: colors.primary } };
+  
+  const emisorAddressRow = sheet.getRow(2);
+  emisorAddressRow.getCell(2).value = config.direccion || '';
+  emisorAddressRow.getCell(2).font = { size: 9, color: { argb: colors.secondary } };
+  
+  const emisorRfcRow = sheet.getRow(3);
+  emisorRfcRow.getCell(2).value = `RFC: ${config.rfc || '---'} | TEL: ${config.telefono || ''}`;
+  emisorRfcRow.getCell(2).font = { size: 9, color: { argb: colors.secondary } };
 
-    detalleSheet.addRows(rows);
+  // 3. Metadatos Factura (Columna Derecha)
+  sheet.getCell(1, 3).value = 'FACTURA ELECTRÓNICA';
+  sheet.getCell(1, 3).font = { bold: true, size: 12, color: { argb: colors.primary } };
+  sheet.getCell(1, 3).alignment = { horizontal: 'right' };
 
-    // Sumar totales
-    const subtotalSum = rows.reduce((acc, r) => acc + num(r.subtotal, 0), 0);
-    const totalSum = rows.reduce((acc, r) => acc + num(r.total, 0), 0);
+  sheet.getCell(2, 3).value = `FOLIO: ${factura?.serie || 'A'}-${factura?.folio || '000'}`;
+  sheet.getCell(2, 3).font = { bold: true, size: 10, color: { argb: colors.secondary } };
+  sheet.getCell(2, 3).alignment = { horizontal: 'right' };
 
-    detalleSheet.addRow({});
-    detalleSheet.addRow({ descripcion: 'Subtotal', total: subtotalSum });
-    detalleSheet.addRow({ descripcion: 'Total', total: totalSum });
-  }
+  sheet.getCell(3, 3).value = factura?.fechaEmision ? new Date(factura.fechaEmision).toLocaleDateString() : 'N/A';
+  sheet.getCell(3, 3).font = { size: 9, color: { argb: colors.secondary } };
+  sheet.getCell(3, 3).alignment = { horizontal: 'right' };
 
-  // Formatos: moneda y números
-  const currencyFmt = '"$"#,##0.00;[Red]\\-"$"#,##0.00';
-  const numberFmt = '#,##0.0000';
+  sheet.addRow([]); // Espacio
+  sheet.addRow([]); // Espacio
+  sheet.addRow([]); // Espacio
 
-  detalleSheet.eachRow((row, rowNumber) => {
-    row.eachCell((cell, colNumber) => {
-      const header = detalleSheet.getCell(1, colNumber).value;
-      if (rowNumber === 1) {
-        cell.font = { bold: true };
-        return;
-      }
-      if (header === 'Cantidad') cell.numFmt = numberFmt;
-      if (['Precio Unitario', 'Subtotal', 'Total'].includes(header)) cell.numFmt = currencyFmt;
-      if (header === 'IVA (%)') cell.numFmt = '0.00';
-    });
+  // --- 👤 DATOS DEL RECEPTOR ---
+  const receptorHeader = sheet.addRow(['DATOS DEL RECEPTOR']);
+  receptorHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.light } };
+  receptorHeader.font = { bold: true, color: { argb: colors.primary } };
+  sheet.mergeCells(`A${receptorHeader.number}:C${receptorHeader.number}`);
+
+  sheet.addRow(['Nombre:', factura?.Nombre || 'PÚBLICO EN GENERAL']);
+  sheet.addRow(['RFC:', factura?.rfc || '---']);
+  sheet.addRow(['Régimen:', factura?.regimen || '---']);
+  sheet.addRow(['Dirección:', `${factura?.Calle || ''} ${factura?.Colonia || ''}, ${factura?.CodigoPostal || ''}`]);
+  
+  sheet.addRow([]); // Espacio
+
+  // --- 📄 INFORMACIÓN FISCAL ---
+  const infoHeader = sheet.addRow(['INFORMACIÓN FISCAL']);
+  infoHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.light } };
+  infoHeader.font = { bold: true, color: { argb: colors.primary } };
+  sheet.mergeCells(`A${infoHeader.number}:C${infoHeader.number}`);
+
+  sheet.addRow(['Serie-Folio:', `${factura?.serie || 'A'}-${factura?.folio || '000'}`]);
+  sheet.addRow(['Fecha Emisión:', factura?.fechaEmision ? new Date(factura.fechaEmision).toLocaleString() : 'N/A']);
+  sheet.addRow(['UUID:', factura?.uuid || '---']);
+  sheet.addRow(['Uso CFDI:', factura?.CFDI || 'G03']);
+  sheet.addRow(['Método Pago:', factura?.metodoPago || 'PUE']);
+
+  sheet.addRow([]); // Espacio
+
+  // --- 🛒 CONCEPTOS (TABLA) ---
+  const tableHeader = sheet.addRow(['CANT.', 'DESCRIPCIÓN', 'IMPORTE']);
+  tableHeader.font = { bold: true, color: { argb: colors.white } };
+  tableHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.primary } };
+  tableHeader.alignment = { horizontal: 'center' };
+
+  const items = Array.isArray(factura?.conceptos) && factura.conceptos.length > 0 
+    ? factura.conceptos 
+    : (servicio ? [servicio] : []);
+
+  items.forEach((item, index) => {
+    const row = sheet.addRow([
+      item.cantidad || 1,
+      `${item.servicio || item.descripcion || 'Servicio'}\nClave SAT: ${item.claveProdServ || '85121500'} | Unidad: ${item.claveUnidad || 'E48'}`,
+      item.total || 0
+    ]);
+
+    // Zebra striping
+    if (index % 2 !== 0) {
+      row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.zebra } };
+    }
+
+    row.alignment = { wrapText: true, vertical: 'middle' };
+    row.getCell(1).alignment = { horizontal: 'center' };
+    row.getCell(3).numFmt = '"$"#,##0.00';
+    row.getCell(3).alignment = { horizontal: 'right' };
   });
 
-  detalleSheet.autoFilter = {
-    from: 'A1',
-    to: 'I1'
+  sheet.addRow([]); // Espacio
+
+  // --- 💰 TOTALES ---
+  const addTotalRow = (label, value, isBold = false) => {
+    const row = sheet.addRow(['', label, value]);
+    row.getCell(2).alignment = { horizontal: 'right' };
+    row.getCell(2).font = { bold: isBold };
+    row.getCell(3).font = { bold: isBold };
+    row.getCell(3).numFmt = '"$"#,##0.00';
+    row.getCell(3).alignment = { horizontal: 'right' };
+    
+    if (isBold) {
+      row.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.light } };
+      row.getCell(3).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.light } };
+    }
+    return row;
   };
 
-  // Bordes ligeros en header
-  detalleSheet.getRow(1).eachCell(c => {
-    c.border = {
-      bottom: { style: 'thin', color: { argb: 'FFCCCCCC' } }
-    };
-    c.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FFF7F7F7' }
-    };
+  addTotalRow('SUBTOTAL:', factura.subtotal || 0);
+  addTotalRow('IVA (16%):', factura.ivaTotal || 0);
+  addTotalRow('TOTAL NETO:', factura.totalFactura || 0, true);
+
+  sheet.addRow([]);
+  sheet.addRow([]);
+  const footerRow = sheet.addRow(['Este documento es una representación impresa de un CFDI 4.0']);
+  footerRow.font = { italic: true, size: 8, color: { argb: colors.secondary } };
+  sheet.mergeCells(`A${footerRow.number}:C${footerRow.number}`);
+  footerRow.alignment = { horizontal: 'center' };
+
+  // Aplicar bordes suaves a todas las celdas de datos
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber > 0) {
+      row.eachCell(cell => {
+        cell.border = {
+          bottom: { style: 'thin', color: { argb: colors.border } }
+        };
+      });
+    }
   });
 
-  // Buffer final
-  const buffer = await workbook.xlsx.writeBuffer();
-  return buffer;
+  return await workbook.xlsx.writeBuffer();
 };
-

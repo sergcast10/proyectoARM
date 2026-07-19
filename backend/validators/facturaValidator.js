@@ -1,7 +1,7 @@
 const Joi = require('joi');
 
 exports.facturaValidator = Joi.object({
-  clienteNumero: Joi.string().trim().required().messages({
+  clienteNumero: Joi.string().trim().required().min(1).messages({
     'string.empty': 'El número de cliente es obligatorio'
   }),
 
@@ -14,60 +14,90 @@ exports.facturaValidator = Joi.object({
       'string.empty': 'El RFC es obligatorio'
     }),
 
-  descripcionServicio: Joi.string().trim().required().messages({
-    'string.empty': 'La descripción del servicio es obligatoria'
+  descripcionServicio: Joi.string().trim().allow('', null),
+
+  conceptos: Joi.array().items(
+    Joi.object({
+      id: Joi.any().optional(),
+      servicio: Joi.string().required(),
+      cantidad: Joi.number().min(1).required(),
+      precioUnitario: Joi.number().min(0).required(),
+      iva: Joi.number().default(16),
+      total: Joi.number().required(),
+      claveProdServ: Joi.string().required(),
+      claveUnidad: Joi.string().required(),
+      objetoImp: Joi.string().required().valid('01', '02', '03', '04')
+    })
+  ).min(1).required().messages({
+    'array.min': 'Debe agregar al menos un concepto a la factura'
   }),
+
+  subtotal: Joi.number().required(),
+  ivaTotal: Joi.number().required(),
+  totalFactura: Joi.number().required(),
 
   regimenFiscal: Joi.string()
     .valid('601', '603', '605', '606', '608', '609', '610', '611', '612', '614', '615', '616', '620', '621', '622', '623', '624', '625', '626')
     .required()
     .messages({
-      'any.only': 'El régimen fiscal no es válido',
+      'any.only': 'El régimen fiscal seleccionado no es válido',
       'string.empty': 'El régimen fiscal es obligatorio'
     }),
-
-  direccionFiscal: Joi.string().trim().required().messages({
-    'string.empty': 'La dirección fiscal es obligatoria'
+  
+  usoCFDI: Joi.string().trim().required().min(1).messages({
+    'string.empty': 'El Uso de CFDI es obligatorio'
   }),
 
-  serie: Joi.string().trim().required().messages({
-    'string.empty': 'La serie es obligatoria'
+  direccionFiscal: Joi.string().trim().optional(),
+
+  serie: Joi.string().trim().required(),
+  folio: Joi.string().trim().required(),
+  lugarExpedicion: Joi.string().trim().required(),
+  
+  fechaEmision: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required(),
+  fechaCertificacion: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required(),
+
+  noCertificado: Joi.string().trim().required(),
+  noCertificadoSAT: Joi.string().trim().required(),
+  
+  cliente: Joi.string().required(),
+  oficina: Joi.string().required(),
+  regimen: Joi.string().required(),
+  metodoPago: Joi.string().required(),
+  formaPago: Joi.string().required().messages({
+    'string.empty': 'La forma de pago es obligatoria'
   }),
-
-  folio: Joi.string().trim().required().messages({
-    'string.empty': 'El folio es obligatorio'
+  Moneda: Joi.string().required(),
+  cveExportacion: Joi.string().required(),
+  comentarios: Joi.string().allow(''),
+  TipoRelacion: Joi.string().allow('', null).optional(),
+  cveConfirmacion: Joi.string().allow('', null).optional(),
+  Tipo: Joi.string().required(),
+  Plazo_vencimiento: Joi.string().required(),
+  TipoCambio: Joi.string().required(),
+  Nombre: Joi.string().required(),
+  CFDI: Joi.string().allow('', null).optional(),
+  CuentasBancarias: Joi.string().allow('', null).optional(),
+  Calle: Joi.string().required(),
+  Colonia: Joi.string().required(),
+  Ciudad: Joi.string().required(),
+  Estado: Joi.string().required(),
+  Pais: Joi.string().required(),
+  correo: Joi.string().required().custom((value, helpers) => {
+    const emails = value.split(',');
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    for (const email of emails) {
+      if (!emailRegex.test(email.trim())) {
+        return helpers.message('Debe ser un correo válido o varios separados por coma');
+      }
+    }
+    return value;
   }),
-
-  lugarExpedicion: Joi.string().trim().required().messages({
-    'string.empty': 'El lugar de expedición es obligatorio'
-  }),
-
-  fechaEmision: Joi.alternatives().try(
-    Joi.date().less('now').messages({
-      'date.less': 'La fecha de emisión no puede ser futura',
-      'date.base': 'Fecha de emisión inválida'
-    }),
-    Joi.string().isoDate().messages({
-      'string.isoDate': 'La fecha de emisión debe estar en formato ISO'
-    })
-  ).required(),
-
-  fechaCertificacion: Joi.alternatives().try(
-    Joi.date().less('now').messages({
-      'date.less': 'La fecha de certificación no puede ser futura',
-      'date.base': 'Fecha de certificación inválida'
-    }),
-    Joi.string().isoDate().messages({
-      'string.isoDate': 'La fecha de certificación debe estar en formato ISO'
-    })
-  ).required(),
-
-  noCertificado: Joi.string().trim().required().messages({
-    'string.empty': 'El número de certificado es obligatorio'
-  }),
-
-  noCertificadoSAT: Joi.string().trim().required().messages({
-    'string.empty': 'El número de certificado SAT es obligatorio'
+  corresponsal: Joi.string().allow('').optional(),
+  
+  CodigoPostal: Joi.string().trim().required().min(5).messages({
+    'string.empty': 'El Código Postal es obligatorio',
+    'string.min': 'El Código Postal debe tener 5 dígitos'
   }),
 
   pdf: Joi.object({

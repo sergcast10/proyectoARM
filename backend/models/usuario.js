@@ -32,8 +32,13 @@ const usuarioSchema  = new mongoose.Schema({
   },
   rol: 
   { type: String, 
-    enum: ['admin', 'cliente'], 
-    default: 'cliente' 
+    enum: ['admin', 'medico', 'paciente'], 
+    default: 'paciente' 
+  },
+  referenciaId: 
+  {
+    type: mongoose.Schema.Types.ObjectId, // Guardará el _id del 'medico' o del 'paciente' según el rol
+    required: false
   },
     activo: 
     { 
@@ -66,5 +71,8 @@ usuarioSchema.pre('save', async function(next) {
 usuarioSchema.methods.compararPassword = async function (passwordPlano) {
   return await argon2.verify(this.password, passwordPlano);
 };
+
+const auditPlugin = require('../utils/auditPlugin');
+usuarioSchema.plugin(auditPlugin);
 
 module.exports = mongoose.model('usuario', usuarioSchema);

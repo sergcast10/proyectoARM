@@ -1,0 +1,28 @@
+{
+  // ✅ Formateo automático con Prettier
+  "editor.defaultFormatter": "dbaeumer.vscode-eslint",
+  "editor.formatOnSave": true,
+
+  // ✅ Auto-import y limpieza de imports
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit",
+    "source.addMissingImports": "explicit"
+  },
+
+  // ✅ ESLint integrado
+  "eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
+  "eslint.alwaysShowStatus": true,
+
+  // ✅ Path Autocomplete con alias "@"
+  "path-autocomplete.pathMappings": {
+    "@": "${workspaceFolder}/frontend"
+  },
+
+  // ✅ Preferencias de imports
+  "javascript.preferences.importModuleSpecifier": "shortest",
+  "typescript.preferences.importModuleSpecifier": "shortest",
+
+  // ✅ Mostrar peso de imports (Import Cost)
+  "importCost.showCalculatingDecoration": true,
+  "importCost.showImportLine": true
+}

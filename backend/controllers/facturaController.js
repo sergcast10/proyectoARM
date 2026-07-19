@@ -1,202 +1,303 @@
-const Factura = require('../models/factura'); // Asegúrate de que la ruta sea correcta
-const { facturaValidator } = require('../validators/facturaValidator'); // ✅
+const Factura = require('../models/factura'); 
+const Cotizacion = require('../models/cotizaciones');
+const Configuracion = require('../models/configuracion');
 const path = require('path');
-const {generarFacturaPDF} = require('../utils/generarFacturaPDF');
-const {generarFacturaExcel} = require('../utils/generarFacturaExcel');
-const enviarArchivoGenerado = require('../utils/enviarArchivoGenerado');
-
+const { generarFacturaPDF } = require('../utils/generarFacturaPDF');
+const { generarFacturaExcel } = require('../utils/generarFacturaExcel');
+const { enviarArchivoGenerado } = require('../utils/enviarArchivoGenerado');
+const { generarFacturaXML } = require('../utils/generarFacturaXML');
 const mongoose = require('mongoose');
-const PDFDocument = require('pdfkit');
+const logAction = require('../utils/logAction');
+const crypto = require('crypto');
+const { saveFile, getAbsolutePath } = require('../utils/fileStorage');
+const fs = require('fs').promises;
+const catchAsync = require('../utils/catchAsync');
+const AppError = require('../utils/AppError');
+const { buildSafeFilter } = require('../utils/queryUtils');
 
-  exports.listarFacturas = async(req, res) =>{
-    try 
-    {
-      const facturas = await Factura.find();
-      res.json(facturas);
-    } catch (error)
-    {
-      res.status(500).json({ error: 'Error al listar facturas' });
+const StampingService = require('../services/stampingService');
+
+// El motor de timbrado se ha movido a services/stampingService.js
+// Se mantiene la importación para no romper referencias, pero se usa la clase.
+const stampingEngine = StampingService.stamp;
+
+
+// 📋 Listar facturas con paginación y filtros seguros
+exports.listarFacturas = catchAsync(async (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 20;
+  const skip = (page - 1) * limit;
+
+  const { campo, valor } = req.query;
+  let query = {};
+
+  if (campo && valor) {
+    if (campo === 'folio') {
+      query.numero = buildSafeFilter('numero', valor).numero;
+    } else if (campo === 'clienteNumero') {
+      query.Nombre = buildSafeFilter('Nombre', valor).Nombre;
+    } else {
+      query = { ...query, ...buildSafeFilter(campo, valor) };
     }
   }
 
-  exports.crearFactura = async (req, res) => {
-    try {
-      const numeroGenerado = `${req.body.serie}-${req.body.folio}`;
-      const existeFactura = await Factura.findOne({ numero: numeroGenerado });
- 
-          console.log('Payload recibido:', req.body);
-          const { error } = facturaValidator.validate(req.body, { abortEarly: false });
+  const [facturas, total] = await Promise.all([
+    Factura.find(query)
+      .select('-pdf -excel -xml')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+    Factura.countDocuments(query)
+  ]);
 
-      if (error) 
-      {
-        console.log('Errores de Joi:', error.details.map(e => `${e.path.join('.')} → ${e.message}`));
-        return res.status(400).json({ errores: error.details });
-      }
+  res.json({
+    facturas,
+    pagination: { total, page, limit, pages: Math.ceil(total / limit) }
+  });
+});
 
+// ➕ Crear factura
+exports.crearFactura = catchAsync(async (req, res, next) => {
+  const numeroGenerado = `${req.body.serie}-${req.body.folio}`;
+  const existeFactura = await Factura.findOne({ numero: numeroGenerado });
+  if (existeFactura) return next(new AppError('Ya existe una factura con ese número', 400));
 
-      // 2️⃣ Chequeo de duplicado en clienteNumero
-      if (existeFactura) 
-      {
-        return res.status(400).json({ error: 'Ya existe una factura con ese número' });
-      }
+  const data = { ...req.body };
+  const config = await Configuracion.findOne();
+  
+  const [pdfBuffer, excelBuffer, xmlContent] = await Promise.all([
+    generarFacturaPDF(data).catch(() => null),
+    generarFacturaExcel(data).catch(() => null),
+    generarFacturaXML(data, config).catch(() => null)
+  ]);
 
+  const fileName = `factura-${req.body.serie}-${req.body.folio}-${Date.now()}`;
+  const [pdfPath, excelPath, xmlPath] = await Promise.all([
+    saveFile(pdfBuffer, 'pdf', `${fileName}.pdf`),
+    saveFile(excelBuffer, 'excel', `${fileName}.xlsx`),
+    saveFile(xmlContent, 'xml', `${fileName}.xml`)
+  ]);
 
-      // 3️⃣ Crear instancia del modelo
-      const nuevaFactura = new Factura(req.body);
+  const nuevaFactura = new Factura({ 
+    ...data, numero: numeroGenerado, pdfPath, excelPath, xmlPath
+  });
+  await nuevaFactura.save();
 
-      // 4️⃣ Generar PDF y Excel
-      const [pdfBuffer, excelBuffer] = await Promise.all([
-        generarFacturaPDF(nuevaFactura), // no rompe si no envías servicio
-        generarFacturaExcel(nuevaFactura)
-      ]);
+  if (data.cotizacionId && mongoose.Types.ObjectId.isValid(data.cotizacionId)) {
+    await Cotizacion.findByIdAndUpdate(data.cotizacionId, {
+      facturada: true, facturaId: nuevaFactura._id
+    });
+  }
 
-      nuevaFactura.pdf = { data: pdfBuffer, contentType: 'application/pdf' };
-      nuevaFactura.excel = { data: excelBuffer, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
-      // 5️⃣ Guardar en MongoDB
-      await nuevaFactura.save();
-
-      res.status(201).json({ message: 'Factura creada exitosamente' });
-    } catch (error) {
-      console.error('Error al guardar factura:', error.message || error);
-      res.status(500).json({ error: 'Error al generar factura' });
-    }
-};
-
-
-// Subir archivo
-exports.subirArchivo = async (req, res) => {
-  const archivo = req.file;
-
-  console.log('Archivo recibido:', archivo.originalname);
-  console.log('Buffer:', archivo.buffer); // si usas memoryStorage
-
-  // Guardar en MongoDB
-  const nuevaFactura = new Factura({
-    numero: 'F-001',
-    cliente: 'Juan',
-    monto: 500,
-    archivo: {
-      data: archivo.buffer,
-      contentType: archivo.mimetype
-    }
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Factura ${numeroGenerado} registrada`,
+    req, io: req.app.get('io')
   });
 
-  await nuevaFactura.save();
-  res.status(201).json({ message: 'Factura con archivo guardada' });
-};
+  res.status(201).json({ message: 'Factura creada exitosamente', factura: nuevaFactura });
+});
 
-// Vista previa de la factura en PDF o excel
-exports.vistaPreviaArchivo = async (req, res) => {
-  try 
-  {
-    const { id } = req.params;
-    const { tipo = 'pdf' } = req.query;
+// 🚀 Timbrar factura
+exports.timbrarFactura = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  const factura = await Factura.findById(id);
 
-    const factura = await Factura.findById(id);
-    if (!factura) {
-      return res.status(404).json({ error: 'Factura no encontrada' });
-    }
+  if (!factura) return next(new AppError('Factura no encontrada', 404));
+  if (factura.timbrada) return next(new AppError('Esta factura ya ha sido timbrada', 400));
 
-    let archivo;
-    let nombreArchivo;
-    if (tipo === 'pdf') {
-      archivo = factura.pdf;
-      nombreArchivo = 'factura.pdf';
-    } else if (tipo === 'excel') {
-      archivo = factura.excel;
-      nombreArchivo = 'factura.xlsx';
-    } else {
-      return res.status(400).json({ error: 'Tipo de archivo no soportado' });
-    }
-
-    if (!archivo?.data) {
-      return res.status(404).json({ error: `Archivo ${tipo.toUpperCase()} no disponible para esta factura` });
-    }
-
-    res.set({
-      'Content-Type': archivo.contentType,
-      'Content-Disposition': `inline; filename=${nombreArchivo}`,
-    });
-
-    res.send(Buffer.from(archivo.data));
-  } 
-  catch (error) 
-  {
-    console.error('Error en vista previa:', error);
-    res.status(500).json({ error: 'Error interno del servidor' });
-  }
-};
-
-//  Generar PDF de la factura
-
-
-exports.descargarPDF = async (req, res) => {
-  try {
-    const factura = await Factura.findById(req.params.id);
-    if (!factura || !factura.pdf?.data) {
-      return res.status(404).json({ error: 'PDF no disponible' });
-    }
-
-    res.set({
-      'Content-Type': factura.pdf.contentType,
-      'Content-Disposition': 'inline; filename=factura.pdf'
-    });
-
-    res.send(factura.pdf.data);
-  } 
-  catch (error) 
-  {
-    console.error('Error al generar factura:', error); // 👈 imprime stack completo
-    res.status(500).json({ error: 'Error al generar factura' });
-  }
+  const { modo = 'simulacion' } = req.body;
+  const resultado = await stampingEngine(factura, modo);
   
-};
+  if (!resultado.success) return next(new AppError('Rechazo de timbrado: ' + resultado.error, 500));
 
- exports.descargarExcel = async (req, res) => {
-  try {
-    const factura = await Factura.findById(req.params.id);
-    if (!factura) return res.status(404).json({ error: 'Factura no encontrada' });
+  Object.assign(factura, {
+    timbrada: true,
+    uuid: resultado.uuid,
+    selloCFDI: resultado.selloCFDI,
+    selloSAT: resultado.selloSAT,
+    fechaTimbrado: resultado.fechaTimbrado,
+    noCertificadoSAT: resultado.noCertificadoSAT,
+    modoPrueba: resultado.modoPrueba
+  });
+  
+  // Actualizar XML
+  const config = await Configuracion.findOne();
+  const xmlActualizado = await generarFacturaXML(factura, config);
+  factura.xmlPath = await saveFile(xmlActualizado, 'xml', `factura-${factura.serie}-${factura.folio}-timbrada-${Date.now()}.xml`);
 
-    const filePath = path.join(__dirname, `../excels/factura-${factura._id}.xlsx`);
-    await enviarArchivoGenerado({
-      generator: generarFacturaExcel,
-      data: factura,
-      filePath,
-      res,
-      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      download: true
+  await factura.save();
+
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Factura ${factura.numero} TIMBRADA`,
+    req, io: req.app.get('io')
+  });
+
+  res.json({ message: 'Factura timbrada exitosamente', factura, uuid: resultado.uuid });
+});
+
+// 🚫 Cancelar factura
+exports.cancelarFactura = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  const { motivo = '02' } = req.body;
+
+  const factura = await Factura.findById(id);
+  if (!factura) return next(new AppError('Factura no encontrada', 404));
+  if (!factura.timbrada) return next(new AppError('No se puede cancelar si no está timbrada', 400));
+  if (factura.cancelada) return next(new AppError('Ya se encuentra cancelada', 400));
+
+  factura.cancelada = true;
+  factura.motivoCancelacion = motivo;
+  factura.fechaCancelacion = new Date();
+  await factura.save();
+
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Factura ${factura.numero} CANCELADA`,
+    req, io: req.app.get('io')
+  });
+
+  res.json({ message: 'Factura cancelada correctamente' });
+});
+
+// 👁️ Vista previa
+exports.vistaPreviaArchivo = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  const { tipo = 'pdf' } = req.query;
+
+  const factura = (id === 'latest') 
+    ? await Factura.findOne().sort({ createdAt: -1 })
+    : await Factura.findById(id);
+  
+  if (!factura) return next(new AppError('Factura no encontrada', 404));
+
+  if (tipo === 'pdf') {
+    const fullPath = getAbsolutePath(factura.pdfPath);
+    if (fullPath) {
+        try { await fs.access(fullPath); return res.sendFile(fullPath); } catch (e) {}
+    }
+    const pdfBuffer = await generarFacturaPDF(factura);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline' });
+    return res.send(pdfBuffer);
+  } 
+
+  if (tipo === 'xml') {
+    const fullPath = getAbsolutePath(factura.xmlPath);
+    if (fullPath) {
+        try { await fs.access(fullPath); return res.sendFile(fullPath); } catch (e) {}
+    }
+    const config = await Configuracion.findOne();
+    const xmlContent = await generarFacturaXML(factura, config);
+    res.set({ 'Content-Type': 'application/xml', 'Content-Disposition': 'attachment' });
+    return res.send(xmlContent);
+  }
+
+  next(new AppError('Tipo de archivo no soportado', 400));
+});
+
+// 📥 Descargas
+exports.descargarPDF = catchAsync(async (req, res, next) => {
+    const { id } = req.params;
+    const factura = await Factura.findById(id);
+    if (!factura) return next(new AppError('Factura no encontrada', 404));
+
+    const pdfBuffer = await generarFacturaPDF(factura);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename=factura.pdf' });
+    res.send(pdfBuffer);
+});
+
+exports.descargarExcel = catchAsync(async (req, res, next) => {
+    const { id } = req.params;
+    const factura = await Factura.findById(id);
+    if (!factura) return next(new AppError('Factura no encontrada', 404));
+
+    const excelBuffer = await generarFacturaExcel(factura);
+    res.set({ 
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename=factura.xlsx' 
     });
-  } catch (error) {
-    console.error('Error al descargar Excel:', error);
-    res.status(500).json({ error: 'Error al descargar Excel' });
-  }
-};
+    res.send(excelBuffer);
+});
 
+// ✏️ Actualizar factura (Protección Mass Assignment)
+exports.actualizarFactura = catchAsync(async (req, res, next) => {
+    // 🛡️ Solo permitir campos de negocio específicos
+    const { serie, folio, Nombre, rfc, subtotal, ivaTotal, totalFactura } = req.body;
+    const updateData = {};
+    if (serie) updateData.serie = serie;
+    if (folio) updateData.folio = folio;
+    if (Nombre) updateData.Nombre = Nombre;
+    if (rfc) updateData.rfc = rfc;
+    if (subtotal !== undefined) updateData.subtotal = Number(subtotal);
+    if (ivaTotal !== undefined) updateData.ivaTotal = Number(ivaTotal);
+    if (totalFactura !== undefined) updateData.totalFactura = Number(totalFactura);
 
-  exports.actualizarFactura = async(req, res) =>{
-    try 
-    {
-      const facturaActualizada = await Factura.findByIdAndUpdate(req.params.id, req.body, { new: true });
-      res.json(facturaActualizada);
-    } 
-    catch (error) 
-    {
-      res.status(400).json({ error: 'Error al actualizar factura' });
+    const updated = await Factura.findByIdAndUpdate(req.params.id, updateData, { new: true });
+    if (!updated) return next(new AppError('Factura no encontrada', 404));
+
+    await logAction({
+        userId: req.user?.id || null,
+        nickname: req.user?.nickname || 'Sistema',
+        action: `Factura ${updated.numero} actualizada`,
+        req, io: req.app.get('io')
+    });
+
+    res.json(updated);
+});
+
+// 🗑️ Eliminar factura
+exports.eliminarFactura = catchAsync(async (req, res, next) => {
+    const factura = await Factura.findByIdAndDelete(req.params.id);
+    if (!factura) return next(new AppError('Factura no encontrada', 404));
+    
+    await logAction({
+        userId: req.user?.id || null,
+        nickname: req.user?.nickname || 'Sistema',
+        action: `Factura ${factura.numero} eliminada`,
+        req, io: req.app.get('io')
+    });
+
+    res.status(204).send();
+});
+
+// 🧪 Probar Facturapi directamente (Prueba Rápida)
+exports.testFacturapi = catchAsync(async (req, res, next) => {
+    const Facturapi = require('facturapi').default || require('facturapi');
+    if (!process.env.FACTURAPI_KEY) {
+        return next(new AppError('La variable FACTURAPI_KEY no está configurada en el .env', 400));
     }
-  }
+    
+    try {
+        const facturapi = new Facturapi(process.env.FACTURAPI_KEY);
+        const invoiceData = {
+            customer: {
+                legal_name: 'PÚBLICO EN GENERAL',
+                tax_id: 'XAXX010101000',
+                tax_system: '616',
+                zip: '00000'
+            },
+            items: [{
+                quantity: 1,
+                product: {
+                    description: 'Prueba de Integración API',
+                    product_key: '01010101',
+                    price: 1.00,
+                    taxes: [{ type: 'IVA', rate: 0.16 }]
+                }
+            }],
+            payment_form: '01',
+            payment_method: 'PUE',
+            use: 'S01'
+        };
 
-  exports.eliminarFactura = async(req, res) =>{
-    try 
-    {
-      const factura = await Factura.findByIdAndDelete(req.params.id);
-      if (!factura) 
-        {
-        return res.status(404).json({ error: 'Factura no encontrada' });
-      }
-      res.status(204).send();
-    } 
-    catch (error) 
-    {
-      res.status(400).json({ error: 'Error al eliminar factura' });
+        const invoice = await facturapi.invoices.create(invoiceData);
+        res.json({ success: true, message: 'Factura de prueba creada exitosamente', invoice });
+    } catch (error) {
+        console.error('Error al probar Facturapi:', error);
+        return next(new AppError('Fallo al comunicarse con Facturapi: ' + (error.message || 'Error desconocido'), 500));
     }
-  }
+});

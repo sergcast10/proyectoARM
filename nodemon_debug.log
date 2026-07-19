@@ -1,0 +1,52 @@
+[33m[nodemon] 3.1.10[39m
+[33m[nodemon] to restart at any time, enter `rs`[39m
+[33m[nodemon] watching path(s): *.*[39m
+[33m[nodemon] watching extensions: js,mjs,cjs,json[39m
+[32m[nodemon] starting `node server.js`[39m
+
+============================================================
+­ƒÜÇ DASHBOARD BACKEND - INICIANDO
+============================================================
+­ƒôà 2/14/2026, 4:07:34 AM
+­ƒôü Directorio: C:\Users\sacd\Desktop\nodejs practica\dashboard\backend
+[dotenv@17.2.1] injecting env (8) from ..\.env.development -- tip: ÔÜÖ´©Å  suppress all logs with { quiet: true }
+Ô£à .env cargado desde: C:\Users\sacd\Desktop\nodejs practica\dashboard\.env.development
+
+ÔÜÖ´©Å  CONFIGURACI├ôN:
+   ÔÇó Puerto: 3000
+   ÔÇó Frontend: http://localhost:5173
+   ÔÇó Entorno: development
+   ÔÇó Socket.io: HABILITADO Ô£ô
+   ÔÇó JWT Secret: CONFIGURADO Ô£ô
+   ÔÇó MongoDB: mongodb://localhost:27017/dashboardDB
+
+­ƒöî Conectando a MongoDB...
+(node:29492) [MONGODB DRIVER] Warning: useNewUrlParser is a deprecated option: useNewUrlParser has no effect since Node.js Driver version 4.0.0 and will be removed in the next major version
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:29492) [MONGODB DRIVER] Warning: useUnifiedTopology is a deprecated option: useUnifiedTopology has no effect since Node.js Driver version 4.0.0 and will be removed in the next major version
+Ô£à MongoDB conectado exitosamente
+­ƒôè Base de datos: dashboardDB
+
+­ƒöî Configurando Socket.io...
+Ô£à Socket.io configurado
+node:events:486
+      throw er; // Unhandled 'error' event
+      ^
+
+Error: listen EADDRINUSE: address already in use 0.0.0.0:3000
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at node:net:2206:7
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
+Emitted 'error' event on Server instance at:
+    at emitErrorNT (node:net:1976:8)
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21) {
+  code: 'EADDRINUSE',
+  errno: -4091,
+  syscall: 'listen',
+  address: '0.0.0.0',
+  port: 3000
+}
+
+Node.js v25.3.0
+[31m[nodemon] app crashed[39m

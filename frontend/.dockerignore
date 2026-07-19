@@ -1,0 +1,34 @@
+# 📦 Dependencias y artefactos
+node_modules
+dist
+.vite
+*.log
+
+# 🧪 Archivos de pruebas y cobertura
+coverage
+*.test.*
+*.spec.*
+
+# 🔐 Archivos sensibles y de entorno
+.env.local
+.env.development
+.env.test
+.env.backup
+# 🗂️ Control de versiones y editor
+.git
+.gitignore
+*.swp
+*.swo
+*.bak
+*.tmp
+*.DS_Store
+.vscode/
+.idea/
+*.iml
+
+# 📁 Archivos de sistema y configuraciones irrelevantes
+Thumbs.db
+npm-debug.log*
+yarn-error.log*
+pnpm-lock.yaml
+package-lock.backup.json

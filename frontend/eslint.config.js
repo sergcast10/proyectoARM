@@ -26,4 +26,14 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    files: ['vite.config.js', 'tailwind.config.js'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      globals: globals.node,   // 👈 aquí habilitas process, __dirname, etc.
+      parserOptions: {
+        sourceType: 'module',
+      },
+    },
+  },
 ])
