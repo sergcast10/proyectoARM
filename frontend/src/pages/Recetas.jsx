@@ -4,9 +4,9 @@ import {
   EyeIcon,
   CodeBracketIcon
 } from '@heroicons/react/24/outline';
-import { motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
+import Swal from 'sweetalert2';
 import { listarRecetas, descargarRecetaPDF, exportarRecetaFHIR } from '@/api/recetas';
 import RecetaModal from '@/components/RecetaModal';
 import RecetaViewModal from '@/components/RecetaViewModal';
@@ -88,14 +88,13 @@ export default function Recetas() {
       searchValue={filtro}
       onSearchChange={(e) => setFiltro(e.target.value)}
       actions={
-        <Motion.button 
-          whileHover={UIClasses.motion.hover}
-          whileTap={UIClasses.motion.tap}
+        <UI.Btn
+          icon={PlusIcon}
           onClick={() => setIsModalOpen(true)}
-          className={UIClasses.buttons.primary}
+          variant="primary"
         >
-          <PlusIcon className="w-5 h-5" /> Nueva Receta
-        </Motion.button>
+          Nueva Receta
+        </UI.Btn>
       }
     >
       <UI.Table

@@ -45,7 +45,18 @@ export default function Layout({ children })  {
       }
     });
 
-    return () => socket.disconnect();
+    return () => {
+      try {
+        socket.off('notification');
+        if (socket.connected) {
+          socket.disconnect();
+        } else {
+          socket.close();
+        }
+      } catch (e) {
+        // Silenciar desconexión previa en DEV StrictMode
+      }
+    };
   }, []);
 
   return (

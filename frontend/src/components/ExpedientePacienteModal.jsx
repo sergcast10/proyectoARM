@@ -9,7 +9,6 @@ import {
   ExclamationCircleIcon,
   ArrowPathIcon
 } from '@heroicons/react/24/outline';
-import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { obtenerExpedienteCompleto } from '../api/paciente';
 import { UIClasses } from '../styles/UIClasses';
 

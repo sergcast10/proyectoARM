@@ -2,10 +2,10 @@ import axiosInstance from '@/api/axiosInstance';
 import { importarHL7 } from '@/api/resultados';
 import ModalGeneral from '@/functions/ModalGeneral';
 import { ArrowUpTrayIcon, CheckIcon, DocumentDuplicateIcon, DocumentMagnifyingGlassIcon, DocumentTextIcon, SparklesIcon } from '@heroicons/react/24/outline';
-import { motion as Motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { UIClasses } from '../../../src/styles/UIClasses';
+import { UI } from '@/components/ui/UI';
 
 export default function ExtractionModal({ isOpen, onClose, onExtractionComplete }) {
   const [text, setText] = useState('');
@@ -361,14 +361,12 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
                   </>
                 )}
              </div>
-          </div>
+           </div>
         )}
-
         {/* Preview Phase (only for free text and hl7) */}
         {preview && activeMode !== 'plantilla' && (
-          <Motion.div 
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
+          <UI.AnimatedBox 
+            animation="slide"
             className="space-y-4"
           >
             <div className="flex items-center justify-between mb-2">
@@ -404,7 +402,7 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
                 </div>
               ))}
             </div>
-          </Motion.div>
+          </UI.AnimatedBox>
         )}
 
         {/* Footer */}

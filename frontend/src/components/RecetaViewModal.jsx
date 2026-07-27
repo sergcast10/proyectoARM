@@ -7,8 +7,8 @@ import {
   CalendarIcon,
   QrCodeIcon
 } from '@heroicons/react/24/outline';
-import { motion as Motion } from 'framer-motion';
 import { UIClasses } from '../styles/UIClasses';
+import { UI } from './ui/UI';
 
 export default function RecetaViewModal({ isOpen, onClose, receta }) {
   if (!receta) return null;
@@ -75,11 +75,10 @@ export default function RecetaViewModal({ isOpen, onClose, receta }) {
            </div>
 
            {receta.medicamentos && receta.medicamentos.map((med, idx) => (
-              <Motion.div 
+              <UI.AnimatedBox 
                 key={idx}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.1 }}
+                animation="slide"
+                delay={idx * 0.05}
                 className="group bg-white hover:bg-slate-50 p-6 rounded-[2rem] border border-slate-100 transition-all shadow-sm hover:shadow-md flex items-start gap-6"
               >
                  <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center flex-shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-500">
@@ -98,7 +97,7 @@ export default function RecetaViewModal({ isOpen, onClose, receta }) {
                        </p>
                     )}
                  </div>
-              </Motion.div>
+              </UI.AnimatedBox>
            ))}
         </div>
 

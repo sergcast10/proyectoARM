@@ -322,10 +322,64 @@ export const UI = {
     return <UI.Input label={etiqueta} type={tipo} placeholder={placeholders[campo] || `Ingresar ${etiqueta.toLowerCase()}...`} error={errors[campo]?.message} disabled={readOnlyFields.includes(campo)} {...register(campo)} />;
   },
 
-  AnimatedBox: ({ children, animation = 'entrance', className = '', delay = 0, ...props }) => {
-    const animationProps = animation === 'entrance' ? { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.3, delay } } : {};
-    return <motion.div {...animationProps} className={className} {...props}>{children}</motion.div>;
+  // 🎬 ANIMATED BOX & MOTION PRIMITIVES
+  AnimatedBox: ({ 
+    children, 
+    animation = 'entrance', 
+    className = '', 
+    delay = 0, 
+    initial, 
+    animate, 
+    exit, 
+    transition, 
+    whileHover, 
+    whileTap, 
+    as = 'div',
+    ...props 
+  }) => {
+    const Component = motion[as] || motion.div;
+    const presets = {
+      entrance: UIClasses.motion.entrance || UIClasses.motion.page,
+      page: UIClasses.motion.page,
+      modal: UIClasses.motion.modal,
+      card: UIClasses.motion.card,
+      fade: UIClasses.motion.fade,
+      slide: UIClasses.motion.slide
+    };
+
+    const isCustom = initial !== undefined || animate !== undefined || exit !== undefined || transition !== undefined;
+    const motionProps = isCustom 
+      ? { initial, animate, exit, transition }
+      : (presets[animation] || presets.entrance);
+
+    return (
+      <Component 
+        {...motionProps} 
+        whileHover={whileHover}
+        whileTap={whileTap}
+        className={className} 
+        {...props}
+      >
+        {children}
+      </Component>
+    );
   },
 
-  AnimatePresence: ({ children, mode = "wait", ...props }) => <AnimatePresence mode={mode} {...props}>{children}</AnimatePresence>
+  // Proxy genérico de elementos animados
+  Motion: motion,
+
+  // Tarjeta animada unificada
+  Card: ({ children, className = '', animation = 'card', ...props }) => (
+    <UI.AnimatedBox 
+      animation={animation} 
+      className={`${UIClasses.utils.cardWhite} ${className}`} 
+      {...props}
+    >
+      {children}
+    </UI.AnimatedBox>
+  ),
+
+  AnimatePresence: ({ children, mode = "wait", ...props }) => (
+    <AnimatePresence mode={mode} {...props}>{children}</AnimatePresence>
+  )
 };

@@ -30,13 +30,13 @@ const TOKENS = {
 const BTN_BASE = `px-6 py-3.5 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-3 ${TOKENS.radius} ${TOKENS.transition} ${TOKENS.active}`;
 
 export const UIClasses = {
-  // ✨ LIBRERÍA DE MOVIMIENTO (Framer Motion)
+  // ✨ LIBRERÍA DE MOVIMIENTO Y PRESETS ANIMADOS (Framer Motion)
   motion: {
     // Configuración física de resortes (Spring)
     spring: { type: "spring", stiffness: 300, damping: 30 },
     springSoft: { type: "spring", stiffness: 200, damping: 25 },
     
-    // Animaciones de página/sección
+    // 📄 ANIMACIÓN DE PÁGINA / SECCIÓN (Transiciones de vistas principales y contenedores)
     page: {
       initial: { opacity: 0, y: 20 },
       animate: { opacity: 1, y: 0 },
@@ -44,19 +44,51 @@ export const UIClasses = {
       transition: { duration: 0.4, ease: "easeOut" }
     },
     
-    // Animaciones de Modal
+    // 🔲 ANIMACIÓN DE MODAL (Carcasa emergente de Facturas, Recetas, Citas, Cotizaciones)
     modal: {
       initial: { opacity: 0, scale: 0.9, y: 20 },
       animate: { opacity: 1, scale: 1, y: 0 },
       exit: { opacity: 0, scale: 0.95, y: 10 },
       transition: { type: "spring", stiffness: 350, damping: 30 }
     },
+
+    // 🃏 ANIMACIÓN DE TARJETAS / CARDS (Cards de Médicos, Cotizaciones, Paneles resumen)
+    card: {
+      initial: { opacity: 0, scale: 0.95 },
+      animate: { opacity: 1, scale: 1 },
+      exit: { opacity: 0, scale: 0.95 },
+      transition: { duration: 0.2, ease: "easeInOut" }
+    },
+
+    // 🌫️ ANIMACIÓN FADE / OPACIDAD (Banners de contingencia IA, Alertas, Badges)
+    fade: {
+      initial: { opacity: 0 },
+      animate: { opacity: 1 },
+      exit: { opacity: 0 },
+      transition: { duration: 0.2 }
+    },
+
+    // ↔️ ANIMACIÓN SLIDE / DESPLAZAMIENTO (Listas de prescripciones, Tablas dinámicas)
+    slide: {
+      initial: { opacity: 0, y: 15 },
+      animate: { opacity: 1, y: 0 },
+      exit: { opacity: 0, y: -10 },
+      transition: { duration: 0.25 }
+    },
+
+    // 🚀 ANIMACIÓN ENTRANCE / ENTRADA RÁPIDA (Grids de Dashboard, Formularios)
+    entrance: {
+      initial: { opacity: 0, y: 10 },
+      animate: { opacity: 1, y: 0 },
+      exit: { opacity: 0, y: 0 },
+      transition: { duration: 0.3 }
+    },
     
-    // Efectos de Hover & Click
+    // 🖱️ EFECTOS DE HOVER & CLICK (Botones, Acciones de tabla, Cards interactivos)
     hover: { scale: 1.02 },
     tap: { scale: 0.98 },
     
-    // Entradas laterales para listas
+    // 🔢 ENTRADAS ESCALONADAS (Stagger para listas de elementos)
     stagger: (i: number) => ({
       initial: { opacity: 0, x: -20 },
       animate: { opacity: 1, x: 0 },
@@ -81,6 +113,8 @@ export const UIClasses = {
     primary: `${BTN_BASE} ${TOKENS.primary} shadow-xl border-b-4 border-indigo-800`,
     secondary: `${BTN_BASE} ${TOKENS.secondary} shadow-sm`,
     success: `${BTN_BASE} ${TOKENS.success} shadow-xl border-b-4 border-emerald-700`,
+    danger: `${BTN_BASE} bg-red-600 text-white hover:bg-red-700 shadow-xl border-b-4 border-red-800`,
+    info: `${BTN_BASE} bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 shadow-sm`,
     action: `p-2.5 bg-white border border-slate-100 text-slate-400 hover:text-indigo-600 hover:border-indigo-200 hover:bg-indigo-50 ${TOKENS.transition} rounded-xl shadow-sm`,
     actionDanger: `p-2.5 bg-white border border-slate-100 text-slate-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50 ${TOKENS.transition} rounded-xl shadow-sm`,
     actionSuccess: `p-2.5 bg-emerald-50 border border-emerald-100 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition-all rounded-xl shadow-sm`,
@@ -128,9 +162,16 @@ export const UIClasses = {
     modernFieldset: "w-full rounded-2xl border transition-all duration-300 px-4 pb-2 pt-1 group flex flex-col relative",
     modernFieldsetNormal: "border-slate-200 bg-white hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-50/50 focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-500/10 focus-within:bg-indigo-50/5",
     modernFieldsetError: "border-red-300 focus-within:border-red-500 focus-within:ring-red-100",
-    modernFieldsetDisabled: "bg-slate-50 opacity-75 cursor-not-allowed border-slate-100",
     modernLegend: "px-1.5 text-[10px] uppercase tracking-wider font-extrabold text-slate-400 group-hover:text-indigo-500 transition-colors ml-2 leading-none bg-white",
     modernInputBase: "block w-full border-none p-0 text-sm placeholder-slate-300 focus:ring-0 bg-transparent text-slate-700 font-bold h-8 flex items-center disabled:cursor-not-allowed",
+  },
+
+  // Alias de compatibilidad para inputs
+  inputs: {
+    text: `w-full bg-white border border-slate-100 rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 shadow-sm ${TOKENS.inputFocus} ${TOKENS.transition} outline-none`,
+    select: `w-full bg-slate-50 border border-slate-100 rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 shadow-sm ${TOKENS.inputFocus} ${TOKENS.transition} outline-none appearance-none cursor-pointer`,
+    textarea: "w-full bg-white border border-slate-100 rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 shadow-sm focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all min-h-[120px]",
+    checkbox: `w-5 h-5 text-indigo-600 bg-white border-slate-200 rounded-lg focus:ring-indigo-500/10 focus:ring-4 cursor-pointer ${TOKENS.transition}`
   },
 
   tables: {
@@ -257,6 +298,7 @@ export const UIClasses = {
     iconLargeInner: "w-8 h-8",
     searchWrapper: "relative group",
     searchIcon: "absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-indigo-500 transition-colors",
+    iconBoxInnerMuted: "p-3 rounded-2xl text-white font-black flex items-center justify-center shadow-md",
   },
 
   dashboard: {
@@ -439,6 +481,10 @@ export const UIClasses = {
     badgeTimbrada: "bg-emerald-50 text-emerald-600 border-emerald-100 flex items-center gap-1",
     badgeCancelada: "bg-red-50 text-red-600 border-red-100",
     badgeBorrador: "bg-slate-100 text-slate-500 border-slate-200",
+    conceptRow: "p-4 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-1 md:grid-cols-12 gap-3 items-center",
+    conceptInput: "w-full text-xs font-medium bg-white border border-slate-200 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none",
+    conceptTotal: "block text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg p-2",
+    emptyConcepts: "p-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl",
   },
 
   // --- LABORATORIO ---

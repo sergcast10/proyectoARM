@@ -1,5 +1,4 @@
 import { PencilSquareIcon, BeakerIcon } from '@heroicons/react/24/outline';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { listarReportes } from '../api/reportesLaboratorio';

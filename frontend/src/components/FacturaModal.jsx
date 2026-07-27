@@ -7,13 +7,13 @@ import ModalSeleccionado from '@/functions/ModalSeleccionado';
 import ModalTabla from '@/functions/ModalTabla';
 import { facturaValidator } from '@/validators/FacturaValidator';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { motion as Motion } from 'framer-motion';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
 import { UIClasses } from '../../src/styles/UIClasses';
 import CustomSelect from './ui/CustomSelect';
+import { UI } from './ui/UI';
 
 
 
@@ -145,6 +145,37 @@ export default function FacturaModal({ isOpen, onClose, cotizacionPrellenada = n
   const [cotizaciones, setCotizaciones] = useState([]);
   const [cargandoCotizaciones, setCargandoCotizaciones] = useState(false);
   const [configuracion, setConfiguracion] = useState(null);
+
+  const handleAgregarConcepto = () => {
+    const nuevo = {
+      id: `manual-${Date.now()}-${Math.random()}`,
+      servicio: 'Consulta o Servicio Médico',
+      cantidad: 1,
+      precioUnitario: 500,
+      iva: 16,
+      total: 580,
+      claveProdServ: '85121500',
+      claveUnidad: 'E48',
+      objetoImp: '02'
+    };
+    setConceptos(prev => [...prev, nuevo]);
+  };
+
+  const handleCambiarConcepto = (id, field, value) => {
+    setConceptos(prev => prev.map(c => {
+      if (c.id !== id) return c;
+      const updated = { ...c, [field]: value };
+      const cant = field === 'cantidad' ? Number(value) : Number(updated.cantidad || 1);
+      const pu = field === 'precioUnitario' ? Number(value) : Number(updated.precioUnitario || 0);
+      const ivaVal = field === 'iva' ? Number(value) : Number(updated.iva || 16);
+      updated.total = parseFloat(((cant * pu) * (1 + ivaVal / 100)).toFixed(2));
+      return updated;
+    }));
+  };
+
+  const handleEliminarConcepto = (id) => {
+    setConceptos(prev => prev.filter(c => c.id !== id));
+  };
 
   const aplicarDatosCotizacion = (cotizacion, clientesList = clientes) => {
     if (!cotizacion) return;
@@ -476,27 +507,25 @@ export default function FacturaModal({ isOpen, onClose, cotizacionPrellenada = n
           </button>
 
           {/* Botón Real */}
-          <Motion.button 
+          <UI.Btn 
             type="button" 
             onClick={() => handleTimbradoClick('produccion')} 
-            className={UIClasses.buttons.danger + " flex items-center gap-2 px-4 py-2 shadow-lg shadow-red-100"}
+            className="flex items-center gap-2 px-4 py-2 shadow-lg shadow-red-100"
+            variant="danger"
             disabled={isSubmitting} 
-            whileHover={UIClasses.motion.hover} 
-            whileTap={UIClasses.motion.tap}
           >
             <span className="text-lg animate-pulse">🚀</span>
             {isSubmitting ? 'Emmitiendo...' : 'EMISIÓN REAL'}
-          </Motion.button>
+          </UI.Btn>
 
           {/* Solo Guardar */}
-          <Motion.button 
+          <UI.Btn 
             type="submit" 
-            className={UIClasses.buttons.primary} 
+            variant="primary" 
             disabled={isSubmitting} 
-            variants={UIClasses.animations.hoverScale}
           >
             {isSubmitting ? 'Guardando...' : 'Guardar Borrador'}
-          </Motion.button>
+          </UI.Btn>
         </div>
       }
     >
@@ -586,8 +615,81 @@ export default function FacturaModal({ isOpen, onClose, cotizacionPrellenada = n
             }}
           />
           <div className="mt-8 border-t pt-6">
-            <h3 className={`${UIClasses.text.pageTitle} text-indigo-800 mb-4 flex items-center gap-2`}>🛒 Conceptos de Factura <span className={UIClasses.status.info}>{conceptos.length} conceptos</span></h3>
-            <ModalTabla columnas={columnasConceptos} datos={conceptos} modoCaptura={false} mostrarAcciones={false} claveUnica="id" formateadores={{ precioUnitario: v => `$${Number(v).toFixed(2)}`, total: v => `$${Number(v).toFixed(2)}` }} />
+            <div className="flex justify-between items-center mb-4">
+              <h3 className={`${UIClasses.text.pageTitle} text-indigo-800 flex items-center gap-2`}>
+                🛒 Conceptos de Factura <span className={UIClasses.status.info}>{conceptos.length} conceptos</span>
+              </h3>
+              <UI.Btn 
+                type="button" 
+                onClick={handleAgregarConcepto} 
+                variant="primary"
+                className="py-2 px-4 text-xs"
+              >
+                <span>+</span> Añadir Concepto
+              </UI.Btn>
+            </div>
+
+            {conceptos.length === 0 ? (
+              <div className={UIClasses.facturas.emptyConcepts}>
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">No se han agregado conceptos</p>
+                <p className="text-[11px] text-slate-400 mt-1">Haz clic en "+ Añadir Concepto", usa el Asistente Mágico o importa una Cotización.</p>
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1 custom-scrollbar">
+                {conceptos.map((c, index) => (
+                  <div key={c.id || index} className={UIClasses.facturas.conceptRow}>
+                    <div className="md:col-span-5">
+                      <label className={UIClasses.forms.label}>Servicio / Producto</label>
+                      <input 
+                        type="text" 
+                        value={c.servicio} 
+                        onChange={(e) => handleCambiarConcepto(c.id, 'servicio', e.target.value)}
+                        className={UIClasses.facturas.conceptInput}
+                        placeholder="Descripción del concepto"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className={UIClasses.forms.label}>Cant.</label>
+                      <input 
+                        type="number" 
+                        min="1" 
+                        value={c.cantidad} 
+                        onChange={(e) => handleCambiarConcepto(c.id, 'cantidad', e.target.value)}
+                        className={UIClasses.facturas.conceptInput}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className={UIClasses.forms.label}>Precio Unit.</label>
+                      <input 
+                        type="number" 
+                        min="0" 
+                        step="0.01" 
+                        value={c.precioUnitario} 
+                        onChange={(e) => handleCambiarConcepto(c.id, 'precioUnitario', e.target.value)}
+                        className={UIClasses.facturas.conceptInput}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className={UIClasses.forms.label}>Total (+IVA)</label>
+                      <span className={UIClasses.facturas.conceptTotal}>
+                        ${Number(c.total || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="md:col-span-1 text-right flex items-end justify-end">
+                      <button 
+                        type="button" 
+                        onClick={() => handleEliminarConcepto(c.id)} 
+                        className={UIClasses.buttons.actionDanger + " mt-4 md:mt-0"}
+                        title="Eliminar concepto"
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="flex justify-end mt-8">
               <div className={UIClasses.utils.summaryCard}>
                 <div className="flex justify-between text-[11px] font-black text-slate-400 uppercase tracking-wider"><span>Subtotal:</span><span className="text-slate-600">$ {subtotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span></div>

@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { MicrophoneIcon, SpeakerWaveIcon, CheckCircleIcon, XMarkIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { procesarAudioAmbientalIA } from '../api/recetas';
 import { toast } from 'react-toastify';
 import { ModalShell } from './ui/ModalShell';
+import { UI } from '@/components/ui/UI';
 
 export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente }) {
   const [isListening, setIsListening] = useState(false);
@@ -164,9 +164,8 @@ export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente })
         
         {/* Banner de Seguridad - Historial del Paciente */}
         {paciente && (paciente.alergias || paciente.avisosMedicos) && (
-          <Motion.div 
-             initial={{ opacity: 0, y: -20 }}
-             animate={{ opacity: 1, y: 0 }}
+          <UI.AnimatedBox 
+             animation="slide"
              className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center gap-4 text-red-700 shadow-sm"
           >
              <div className="bg-red-100 p-2 rounded-full hidden sm:block">
@@ -180,13 +179,14 @@ export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente })
                {paciente.avisosMedicos && <p className="text-xs font-medium"><span className="font-bold">Avisos Médicos:</span> {paciente.avisosMedicos}</p>}
                <p className="text-[10px] mt-2 opacity-80 italic">La IA de Gemini contrastará tu dictado contra estos riesgos letales.</p>
              </div>
-          </Motion.div>
+          </UI.AnimatedBox>
         )}
 
         {/* Zona del Micrófono */}
         {!aiResponse && (
           <div className="flex flex-col items-center justify-center p-12 bg-slate-50 rounded-[3rem] border border-slate-100 min-h-[300px]">
-            <Motion.button
+            <UI.AnimatedBox
+              as="button"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={handleToggleListening}
@@ -204,7 +204,7 @@ export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente })
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75v3m0 0a2.25 2.25 0 0 0 2.25-2.25V5.25a2.25 2.25 0 0 0-4.5 0v11.25M7.5 14.25v2.25A4.5 4.5 0 0 0 12 21a4.5 4.5 0 0 0 4.5-4.5v-2.25" />
                 </svg>
               )}
-            </Motion.button>
+            </UI.AnimatedBox>
             <p className="mt-8 font-black uppercase tracking-widest text-sm text-slate-500">
               {loading ? 'Analizando Audio...' : 
                isListening ? 'Escuchando tu diagnóstico...' : 
@@ -225,9 +225,8 @@ export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente })
             
             {/* Banner de Advertencia: Modo de Contingencia (Solo si es fallback) */}
             {aiResponse.isFallback && (
-              <Motion.div 
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
+              <UI.AnimatedBox 
+                animation="fade"
                 className="bg-amber-50 border-2 border-amber-200 rounded-3xl p-5 flex items-center gap-5 shadow-lg shadow-amber-100/50"
               >
                 <div className="bg-amber-500 text-white p-2 rounded-2xl shrink-0 shadow-lg shadow-amber-200">
@@ -241,7 +240,7 @@ export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente })
                     La IA de Google ha excedido su cuota o no está disponible en este momento. Hemos generado una respuesta segura basada en algoritmos de respaldo locales.
                   </p>
                 </div>
-              </Motion.div>
+              </UI.AnimatedBox>
             )}
 
             {/* Reproducción de la voz de IA */}
@@ -328,11 +327,10 @@ export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente })
                     <div className="mt-6 pt-6 border-t border-indigo-100 space-y-3">
                        <span className="block text-[10px] font-black uppercase text-indigo-500 tracking-tighter">Consejos de Optimización</span>
                        {aiResponse.optimizacionFarmacologica.map((opt, i) => (
-                         <Motion.div 
+                         <UI.AnimatedBox 
                             key={i} 
-                            initial={{ x: 20, opacity: 0 }}
-                            animate={{ x: 0, opacity: 1 }}
-                            transition={{ delay: i * 0.1 }}
+                            animation="slide"
+                            delay={i * 0.05}
                             className="bg-white p-3 rounded-xl border-l-4 border-l-amber-400 border border-slate-100 shadow-sm flex flex-col gap-1"
                          >
                             <div className="flex justify-between items-start">
@@ -363,7 +361,7 @@ export default function AmbientAIModal({ isOpen, onClose, onConfirm, paciente })
                                </button>
                             </div>
                             <p className="text-[10px] text-slate-500 italic">"{opt.razon}"</p>
-                         </Motion.div>
+                         </UI.AnimatedBox>
                        ))}
                     </div>
                   )}

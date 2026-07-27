@@ -1,17 +1,15 @@
 import { actualizarCliente, crearCliente } from '@/api/clientes';
 import { clienteSchema } from '@/validators/ClienteValidator';
-import { PlusIcon, TrashIcon, UserIcon, MapPinIcon, BriefcaseIcon, CreditCardIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, TrashIcon, UserIcon, CreditCardIcon } from '@heroicons/react/24/outline';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
 import Swal from 'sweetalert2';
 import { ModalShell } from './ui/ModalShell';
 import { FormSection } from './shared/FormSection';
-
 import { SATValidator } from '../utils/SATValidator';
-import { UIClasses } from '../styles/UIClasses';import { UI } from '@/components/ui/UI';
-
+import { UIClasses } from '../styles/UIClasses';
+import { UI } from '@/components/ui/UI';
 
 export default function ClienteModal({ isOpen, onClose, cliente }) {
   const methods = useForm({
@@ -118,25 +116,23 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
       }
       onClose();
     } catch (error) {
-      Swal.fire({ icon: 'error', title: 'Error al ahorrar', text: error?.message || 'Error de conexión' });
+      Swal.fire({ icon: 'error', title: 'Error al guardar', text: error?.message || 'Error de conexión' });
     }
   };
 
   const modalFooter = (
     <div className="flex gap-4">
-      <button type="button" onClick={onClose} className={UIClasses.buttons.secondary}>
+      <UI.Btn type="button" onClick={onClose} variant="secondary">
         Cancelar
-      </button>
-      <Motion.button 
-        whileHover={UIClasses.motion.hover}
-        whileTap={UIClasses.motion.tap}
+      </UI.Btn>
+      <UI.Btn 
         type="submit" 
         form="formCliente" 
         disabled={isSubmitting} 
-        className={UIClasses.buttons.primary}
+        variant="primary"
       >
         {isSubmitting ? 'Guardando...' : cliente ? 'Actualizar Cliente' : 'Registrar Cliente'}
-      </Motion.button>
+      </UI.Btn>
     </div>
   );
 
@@ -190,8 +186,8 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
           />
 
           {mostrarCamposCuenta && (
-            <Motion.div 
-              {...UIClasses.motion.page}
+            <UI.AnimatedBox 
+              animation="slide"
               className={UIClasses.forms.section}
             >
               <div className="flex items-center gap-3 text-indigo-600 font-black uppercase text-[10px] tracking-[0.2em]">
@@ -210,16 +206,17 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
               </div>
 
               <div className="flex justify-end">
-                <button 
+                <UI.Btn 
                   type="button" 
                   onClick={agregarCuenta} 
-                  className={UIClasses.buttons.primary + " py-3 px-6 text-[11px]"}
+                  variant="primary"
+                  className="py-3 px-6 text-[11px]"
                 >
                   <PlusIcon className="w-4 h-4" /> Registrar Cuenta
-                </button>
+                </UI.Btn>
               </div>
 
-              <AnimatePresence>
+              <UI.AnimatePresence>
                 {cuentasCliente.length > 0 && (
                   <div className="mt-4 bg-white rounded-[2rem] border border-indigo-100 overflow-hidden shadow-sm">
                     <UI.Table headers={['Tipo', 'Banco', 'Número', 'Acciones']}>
@@ -242,14 +239,11 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
                     </UI.Table>
                   </div>
                 )}
-              </AnimatePresence>
-            </Motion.div>
+              </UI.AnimatePresence>
+            </UI.AnimatedBox>
           )}
         </form>
       </FormProvider>
     </ModalShell>
   );
 }
-
-
-

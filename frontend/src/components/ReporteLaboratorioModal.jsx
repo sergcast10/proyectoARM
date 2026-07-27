@@ -1,11 +1,11 @@
 import { PlusIcon, TrashIcon, XMarkIcon, BeakerIcon } from '@heroicons/react/24/outline';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { listarMedicos } from '../api/medicos';
 import { listaPacientes } from '../api/paciente';
 import { actualizarReporte, crearReporte } from '../api/reportesLaboratorio';
 import { UIClasses } from '../styles/UIClasses';
+import { UI } from './ui/UI';
 
 const CLINICAL_TABS = [
   { id: 'general', label: 'Datos Generales' },
@@ -256,8 +256,8 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
                 
                 {/* --- TAB DATOS GENERALES --- */}
                 {activeClinicalTab === 'general' && (
-                  <Motion.div 
-                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                  <UI.AnimatedBox 
+                    animation="slide"
                     className="space-y-6"
                   >
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -348,14 +348,14 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
                         className={UIClasses.inputs.text + " w-full h-32 p-4 text-sm resize-none focus:ring-indigo-500"}
                       />
                     </div>
-                  </Motion.div>
+                  </UI.AnimatedBox>
                 )}
 
                 {/* --- TABS CLÍNICOS DINÁMICOS --- */}
                 {activeClinicalTab !== 'general' && (
-                  <Motion.div 
+                  <UI.AnimatedBox 
                     key={activeClinicalTab}
-                    initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }}
+                    animation="slide"
                     className="space-y-6"
                   >
                     <div className="bg-indigo-50/50 border border-indigo-100/80 p-4 rounded-2xl flex items-center justify-between mb-4">
@@ -446,7 +446,7 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
                         );
                       })}
                     </div>
-                  </Motion.div>
+                  </UI.AnimatedBox>
                 )}
 
               </form>

@@ -8,10 +8,10 @@ import {
   MagnifyingGlassIcon,
   PlusIcon
 } from '@heroicons/react/24/outline';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { toast } from 'react-toastify';
 import { buscarEnfermedades } from '../api/cie11';
 import { listaPacientes } from '../api/paciente';
+import { listarMedicos } from '../api/medicos';
 import { crearReceta, descargarRecetaPDF, obtenerRecomendacionIA, procesarAudioAmbientalIA } from '../api/recetas';
 import { ModalShell } from './ui/ModalShell';
 import { UIClasses } from '../styles/UIClasses';
@@ -32,10 +32,13 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
   // Estado del nuevo Modal Conversacional IA
   const [isAmbientModalOpen, setIsAmbientModalOpen] = useState(false);
 
-  // Cargar pacientes iniciales
+  const [medicosList, setMedicosList] = useState([]);
+
+  // Cargar pacientes y médicos iniciales
   useEffect(() => {
     if (isOpen) {
       cargarPacientes();
+      cargarMedicos();
     } else {
       resetForm();
     }
@@ -54,6 +57,15 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
       setPacientes(res.data?.data || res.data || []);
     } catch (error) {
       toast.error("Error al cargar pacientes");
+    }
+  };
+
+  const cargarMedicos = async () => {
+    try {
+      const res = await listarMedicos();
+      setMedicosList(res.data?.data || res.data || []);
+    } catch (error) {
+      console.error("Error al cargar medicos:", error);
     }
   };
 
@@ -144,7 +156,14 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
 
     setIsSubmitting(true);
     try {
-      const medicoId = localStorage.getItem('referenciaId') || localStorage.getItem('userId') || '68c71f1a6be518d1739ccd2a';
+      let medicoId = localStorage.getItem('referenciaId') || localStorage.getItem('userId');
+      if (!medicoId || medicoId.length !== 24) {
+        medicoId = medicosList[0]?._id;
+      }
+
+      if (!medicoId) {
+        return toast.error("No se pudo identificar un médico válido para emitir la receta");
+      }
 
       const payload = {
         paciente: pacienteSeleccionado._id,
@@ -173,19 +192,18 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
             {isSubmitting ? 'Firmando Receta...' : 'Documento Válido'}
           </span>
       </div>
-      <Motion.button 
-        whileHover={UIClasses.motion.hover}
-        whileTap={UIClasses.motion.tap}
+      <UI.Btn 
         type="submit" form="recetaForm" 
         disabled={isSubmitting || !medicamentos.length}
-        className={UIClasses.buttons.primary + " px-12 shadow-2xl"}
+        className="px-12 shadow-2xl"
+        variant="primary"
       >
         {isSubmitting ? "Emitiendo..." : (
           <>
             <DocumentArrowDownIcon className="w-5 h-5" /> Generar y QR
           </>
         )}
-      </Motion.button>
+      </UI.Btn>
     </div>
   );
 
@@ -240,11 +258,12 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
               placeholder="Código o nombre de enfermedad..."
             />
             
-            <Motion.button 
-              whileHover={UIClasses.motion.hover}
-              whileTap={UIClasses.motion.tap}
+            <UI.AnimatedBox
+              as="button"
               disabled={loadingIA}
               onClick={handleConsultarIA}
+              whileHover={UIClasses.motion.hover}
+              whileTap={UIClasses.motion.tap}
               className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-indigo-600 to-indigo-500 text-white py-4 rounded-2xl font-black text-[11px] uppercase tracking-widest shadow-xl shadow-indigo-100 hover:shadow-indigo-200 transition-all disabled:opacity-50"
             >
               {loadingIA ? (
@@ -253,13 +272,12 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                 <SparklesIcon className="w-5 h-5" />
               )}
               Sugerencia Gemini AI
-            </Motion.button>
+            </UI.AnimatedBox>
 
             {/* Banner de Contingencia en RecetaModal */}
             {isFallbackRecommendation && (
-              <Motion.div 
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
+              <UI.AnimatedBox 
+                animation="card"
                 className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-3"
               >
                 <div className="bg-amber-500 text-white p-1.5 rounded-lg shrink-0">
@@ -270,12 +288,13 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                 <p className="text-[10px] text-amber-900 font-bold leading-tight">
                   Sugerencia generada en modo de contingencia por límite de cuota IA.
                 </p>
-              </Motion.div>
+              </UI.AnimatedBox>
             )}
 
             {/* Nuevo Botón de Lanzamiento de Sala Co-Piloto */}
             <div className="pt-2 border-t border-slate-100">
-              <Motion.button 
+              <UI.AnimatedBox 
+                as="button"
                 whileHover={UIClasses.motion.hover}
                 whileTap={UIClasses.motion.tap}
                 onClick={() => setIsAmbientModalOpen(true)}
@@ -285,7 +304,7 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                   <SparklesIcon className="w-4 h-4" />
                 </div>
                 Abrir Sala de Co-Piloto IA
-              </Motion.button>
+              </UI.AnimatedBox>
             </div>
           </div>
         </div>
@@ -312,11 +331,11 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                 </div>
               )}
 
-              <AnimatePresence>
+              <UI.AnimatePresence>
                 {medicamentos.map((med, idx) => (
-                  <Motion.div 
+                  <UI.AnimatedBox 
                     key={idx}
-                    {...UIClasses.motion.page}
+                    animation="entrance"
                     className="p-8 bg-white rounded-[2rem] border border-slate-100 space-y-6 relative group hover:border-indigo-100 hover:shadow-xl hover:shadow-indigo-50/50 transition-all"
                   >
                     <button 
@@ -373,9 +392,9 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                         />
                       </div>
                     </div>
-                  </Motion.div>
+                  </UI.AnimatedBox>
                 ))}
-              </AnimatePresence>
+              </UI.AnimatePresence>
             </form>
           </div>
         </div>

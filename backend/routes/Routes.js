@@ -31,6 +31,7 @@ const { crearCitaSchema, cambiarEstadoCitaSchema } = require('../validators/cita
 const medicoValidator = require('../validators/medicoValidator');
 const clienteSchema = require('../validators/clienteValidator');
 const { facturaValidator } = require('../validators/facturaValidator');
+const recetaSchema = require('../validators/recetaValidator');
 
 const mongoose = require('mongoose');
 
@@ -157,7 +158,7 @@ router.post('/laboratorio/:id/firmar', auth, upload.fields([{ name: 'key', maxCo
 
 // Rutas de Recetas
 router.get('/recetas', auth, recetasController.listarRecetas);
-router.post('/recetas', auth, recetasController.crearReceta);
+router.post('/recetas', auth, validate(recetaSchema), recetasController.crearReceta);
 router.get('/recetas/:id/pdf', auth, recetasController.descargarPdf);
 router.get('/recetas/:id/fhir', auth, recetasController.exportarFHIR);
 router.post('/recetas/recomendar-ia', auth, recetasController.obtenerRecomendacionIA);

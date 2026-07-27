@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { UIClasses } from '../../styles/UIClasses';
+import { UI } from '../ui/UI';
 
 export const FormSection = ({ 
   titulo, 
@@ -31,10 +31,10 @@ export const FormSection = ({
         </button>
       )}
 
-      <AnimatePresence>
+      <UI.AnimatePresence>
         {isOpen && (
-          <Motion.div 
-            {...UIClasses.motion.page}
+          <UI.AnimatedBox 
+            animation="entrance"
             className={UIClasses.forms.grid}
           >
             {campos.map((campo) => {
@@ -84,9 +84,9 @@ export const FormSection = ({
                 </div>
               );
             })}
-          </Motion.div>
+          </UI.AnimatedBox>
         )}
-      </AnimatePresence>
+      </UI.AnimatePresence>
     </div>
   );
 };
