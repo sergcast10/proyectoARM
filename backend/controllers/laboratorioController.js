@@ -1,5 +1,7 @@
 const ReporteLaboratorio = require('../models/ReporteLaboratorio');
-const Paciente = require('../models/paciente'); // Asumiendo que existe
+const Paciente = require('../models/paciente');
+const Orden = require('../models/ordenes');
+const Resultado = require('../models/resultado');
 const firmaSat = require('../utils/firmaSat');
 const QRCode = require('qrcode');
 const mongoose = require('mongoose');
@@ -7,7 +9,7 @@ const mongoose = require('mongoose');
 // --- Crear un nuevo reporte ---
 exports.crearReporte = async (req, res) => {
   try {
-    const { pacienteId, medicoSolicitante, expedienteClinico, muestras, area } = req.body; // area puede ser 'biometria', etc. para inicializar
+    const { pacienteId, medicoSolicitante, expedienteClinico, muestras, area } = req.body;
     
     const nuevoReporte = new ReporteLaboratorio({
       paciente: pacienteId,
@@ -28,39 +30,138 @@ exports.crearReporte = async (req, res) => {
   }
 };
 
-// --- Obtener todos los reportes (con filtros opcionales) ---
+// --- Obtener todos los reportes (Unifica Reportes manuales y Órdenes de Laboratorio LIS) ---
 exports.obtenerReportes = async (req, res) => {
   try {
     const { pacienteId } = req.query;
-    let query = {};
-    if (pacienteId) query.paciente = pacienteId;
+    let queryReportes = {};
+    if (pacienteId) queryReportes.paciente = pacienteId;
 
-    const reportes = await ReporteLaboratorio.find(query)
-      .populate('paciente', 'nombre apellidoPaterno') // Ajusta campos según tu modelo Paciente
+    // 1. Obtener reportes manuales existentes
+    const reportesManuales = await ReporteLaboratorio.find(queryReportes)
+      .populate('paciente', 'nombre apellidoPaterno')
       .populate('medicoSolicitante', 'nombre especialidad cedulaProfesional')
       .populate('expedienteClinico')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // 2. Obtener órdenes de laboratorio registradas en el sistema
+    let filtroOrdenes = {
+      $or: [
+        { tipo: 'laboratorio' },
+        { servicio: /lab|sangre|perfil|biometr|quimic|orina|cultivo|analisis|estudio/i },
+        { 'grupoServicio.servicio': /lab|sangre|perfil|biometr|quimic|orina|cultivo|analisis|estudio/i }
+      ]
+    };
+    if (pacienteId) {
+      filtroOrdenes['paciente._id'] = pacienteId;
+    }
+
+    const ordenesLab = await Orden.find(filtroOrdenes)
+      .sort({ createdAt: -1 })
+      .limit(60)
+      .lean();
+
+    // 3. Vincular resultados LIS para cada orden
+    const folios = ordenesLab.map(o => o.folio).filter(Boolean);
+    const resultadosLIS = await Resultado.find({ folioOrden: { $in: folios } }).lean();
+    const mapResultados = new Map();
+    resultadosLIS.forEach(r => {
+      if (r.folioOrden) mapResultados.set(r.folioOrden, r);
+    });
+
+    const ordenesMapeadas = ordenesLab.map(ord => {
+      const resLis = mapResultados.get(ord.folio) || null;
+      const pacienteNombre = typeof ord.paciente === 'string'
+        ? ord.paciente
+        : (ord.paciente?.nombre || ord.pacienteNombre || 'Paciente General');
+
+      let estadoFinal = ord.estado || 'pendiente';
+      if (resLis) {
+        estadoFinal = (resLis.estado === 'VALIDADO' || ord.estado === 'validada') ? 'completado' : 'resultados_listos';
+      }
+
+      return {
+        _id: ord._id,
+        folioOrden: ord.folio || `LAB-${String(ord._id).slice(-4)}`,
+        fechaOrden: ord.createdAt || ord.fechaCreacion || new Date(),
+        paciente: {
+          _id: ord.paciente?._id || null,
+          nombre: pacienteNombre,
+          telefono: ord.paciente?.telefono || '',
+          curp: ord.paciente?.curp || ''
+        },
+        medicoSolicitante: {
+          nombre: ord.medico || ord.grupoServicio?.[0]?.medico || 'Dr. Solicitante',
+          especialidad: 'Médico Tratante'
+        },
+        estudio: ord.servicio,
+        estado: estadoFinal,
+        resultadoId: resLis?._id || ord.resultadoId || null,
+        resultadoLIS: resLis,
+        esOrdenDirecta: true,
+        firmadoPor: resLis?.quimicoValidador ? { nombre: resLis.quimicoValidador } : null,
+        muestras: [{ tipoMuestra: 'Sangre Total', tubo: 'Vacutainer EDTA', recolectada: true }]
+      };
+    });
+
+    // Combinar reportes manuales y órdenes LIS sin duplicar
+    const listaCompleta = [...ordenesMapeadas, ...reportesManuales];
+    listaCompleta.sort((a, b) => new Date(b.fechaOrden || b.createdAt) - new Date(a.fechaOrden || a.createdAt));
 
     res.status(200).json({
       status: 'success',
-      results: reportes.length,
-      data: reportes
+      results: listaCompleta.length,
+      data: listaCompleta
     });
   } catch (error) {
+    console.error('Error al obtener reportes unificados:', error);
     res.status(500).json({ status: 'error', message: error.message });
   }
 };
 
-// --- Obtener reporte por ID ---
+// --- Obtener reporte por ID (Soporta ReporteLaboratorio y Orden LIS) ---
 exports.obtenerReportePorId = async (req, res) => {
   try {
-    const reporte = await ReporteLaboratorio.findById(req.params.id)
+    let reporte = await ReporteLaboratorio.findById(req.params.id)
       .populate('paciente')
       .populate('medicoSolicitante', 'nombre especialidad cedulaProfesional')
       .populate('expedienteClinico');
+
     if (!reporte) {
-      return res.status(404).json({ status: 'fail', message: 'Reporte no encontrado' });
+      // Buscar en Orden si no es reporte directo
+      const orden = await Orden.findById(req.params.id).lean();
+      if (orden) {
+        const resultado = await Resultado.findOne({ folioOrden: orden.folio }).lean();
+        const pacienteNombre = typeof orden.paciente === 'string'
+          ? orden.paciente
+          : (orden.paciente?.nombre || 'Paciente General');
+
+        return res.status(200).json({
+          status: 'success',
+          data: {
+            _id: orden._id,
+            folioOrden: orden.folio,
+            fechaOrden: orden.createdAt || orden.fechaCreacion,
+            paciente: {
+              nombre: pacienteNombre,
+              curp: orden.paciente?.curp || ''
+            },
+            medicoSolicitante: {
+              nombre: orden.medico || orden.grupoServicio?.[0]?.medico || 'Dr. Solicitante',
+              especialidad: 'Médico Tratante'
+            },
+            estudio: orden.servicio,
+            estado: resultado ? (resultado.estado === 'VALIDADO' ? 'completado' : 'en_proceso') : (orden.estado || 'pendiente'),
+            resultadoLIS: resultado,
+            esOrdenDirecta: true
+          }
+        });
+      }
+
+      return res.status(404).json({ status: 'fail', message: 'Reporte u orden no encontrada' });
     }
+
     res.status(200).json({ status: 'success', data: reporte });
   } catch (error) {
     res.status(500).json({ status: 'error', message: error.message });

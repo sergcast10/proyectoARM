@@ -23,6 +23,7 @@ services:
   backend:
     container_name: dashboard-backend
     image: dashboard-backend:latest
+    command: node server.js
 
     # ✅ Variables de entorno inyectadas dinámicamente con valores predeterminados por si no hay .env
     environment:
@@ -32,12 +33,27 @@ services:
       - JWT_SECRET=${JWT_SECRET:-prod_secret_token_123456}
       - SESSION_SECRET=${SESSION_SECRET:-prod_secret_session_secure_789}
       - MACHINE_API_KEY=${MACHINE_API_KEY:-MI_CLAVE_SECRETA_123}
+      - ADMIN_DEFAULT_PASSWORD=${ADMIN_DEFAULT_PASSWORD:-Admin1234!}
       - WHO_CLIENT_ID=${WHO_CLIENT_ID:-64ddadb8-ceb8-463a-aa61-b53128471864_e0b55810-320c-4c5e-ac60-6feca9e66f3f}
       - WHO_CLIENT_SECRET=${WHO_CLIENT_SECRET:-rtQVOlceUR07cgkISxwrpMeWMWawiS0M6/CFg2154GM=}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-AIzaSyBe3ZkYBCjoi7krhTmQkcqOPf5JFjjO0L4}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-AQ.Ab8RN6KCeAxn56HHOfqQSlD5ukZT69x3eIqBzR9TbIJCrrW1-A}
       - FRONTEND_PRODUCTION_ORIGIN=${FRONTEND_PRODUCTION_ORIGIN:-http://localhost:5200}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5200}
       - FACTURAPI_KEY=${FACTURAPI_KEY:-sk_live_tu_llave_aqui}
+      - SOCKET_ENABLED=${SOCKET_ENABLED:-true}
+      - SYSTEM_OID=${SYSTEM_OID:-urn:uuid:6c9c6498-8ec1-4e78-9f37-67c2e0b5030f}
+      - RESEND_API_KEY=${RESEND_API_KEY:-re_T1BwzvfA_G9FAJRYnPzdGg2y9rM3ztaWC}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-465}
+      - SMTP_USER=${SMTP_USER:-sergcads10@gmail.com}
+      - SMTP_PASS=${SMTP_PASS:-wore ucbv itiu peme}
+      - 'SMTP_FROM=${SMTP_FROM:-HIS PRO <sergcads10@gmail.com>}'
+      - PUBLIC_TUNNEL_URL=${PUBLIC_TUNNEL_URL:-}
+
+    # ✅ Persistencia de sesión de WhatsApp (LocalAuth) y comunicación de túnel
+    volumes:
+      - whatsapp_auth:/app/.wwebjs_auth
+      - ./scratch:/app/scratch
 
     # ✅ Exposición directa del puerto backend
     ports:
@@ -120,8 +136,22 @@ services:
       timeout: 10s
       retries: 5
 
+  # 🌐 Túnel Cloudflare para conexión pública de Kiosco y celulares 4G/5G
+  tunnel:
+    container_name: dashboard-tunnel
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ${CLOUDFLARE_TUNNEL_COMMAND:-tunnel --no-autoupdate --url http://frontend:80}
+    networks:
+      - dashboard_net
+    depends_on:
+      - frontend
+    profiles:
+      - tunnel
+
 volumes:
   mongo_data:
+  whatsapp_auth:
 
 networks:
   dashboard_net:

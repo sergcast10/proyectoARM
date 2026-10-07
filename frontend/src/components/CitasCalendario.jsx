@@ -1,17 +1,21 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  ChevronLeftIcon, 
-  ChevronRightIcon, 
-  CalendarIcon, 
-  ClockIcon, 
-  UserIcon, 
-  CheckCircleIcon, 
-  XCircleIcon,
-  FunnelIcon,
-  PlusIcon
-} from '@heroicons/react/24/outline';
-import { UIClasses } from '@/styles/UIClasses';
 import { UI } from '@/components/ui/UI';
+import { UIClasses } from '@/styles/UIClasses';
+import {
+  ArrowRightIcon,
+  ArrowsRightLeftIcon,
+  CalendarDaysIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  UserIcon,
+  XCircleIcon,
+  XMarkIcon
+} from '@heroicons/react/24/outline';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useMemo, useState } from 'react';
+import { toast } from 'react-toastify';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 
@@ -25,17 +29,22 @@ export default function CitasCalendario({
   medicos = [], 
   rol = 'paciente',
   onStatusChange,
-  onAgendarConMedico 
+  onReprogramarCita
 }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [medicoFilter, setMedicoFilter] = useState('todos');
-  const [selectedCitaDetail, setSelectedCitaDetail] = useState(null);
+
+  // 🎯 Estados para Arrastre y Soltado (Drag & Drop)
+  const [draggedCita, setDraggedCita] = useState(null);
+  const [dragOverDayKey, setDragOverDayKey] = useState(null);
+
+  // 🚀 Modal moderno de confirmación de reprogramación
+  const [modalReprogramar, setModalReprogramar] = useState(null);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  // Navegación de Meses
   const handlePrevMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
   };
@@ -50,27 +59,43 @@ export default function CitasCalendario({
     setSelectedDate(today);
   };
 
-  // Cálculo de los días a mostrar en la matriz mensual (incluye relleno del mes anterior/siguiente)
+  // Helper seguro para obtener el nombre del paciente sin undefined
+  const obtenerNombrePaciente = (cita) => {
+    if (!cita) return 'Paciente';
+    if (cita.paciente && typeof cita.paciente === 'object') {
+      const p = cita.paciente;
+      const nombreCompleto = `${p.nombre || ''} ${p.apellidoPaterno || p.apellido || ''} ${p.apellidoMaterno || ''}`.trim();
+      if (nombreCompleto) return nombreCompleto;
+    }
+    return cita.pacienteNombre && cita.pacienteNombre.trim() ? cita.pacienteNombre.trim() : 'Público General';
+  };
+
+  // Helper seguro para obtener el nombre del médico
+  const obtenerNombreMedico = (cita) => {
+    if (!cita) return 'Médico Asignado';
+    if (cita.medico && typeof cita.medico === 'object') {
+      return `Dr(a). ${cita.medico.nombre || ''} ${cita.medico.apellidoPaterno || ''}`.trim();
+    }
+    return 'Médico Asignado';
+  };
+
   const calendarDays = useMemo(() => {
     const firstDayOfMonth = new Date(year, month, 1);
     const lastDayOfMonth = new Date(year, month + 1, 0);
 
-    const startingDayOfWeek = firstDayOfMonth.getDay(); // 0 (Dom) a 6 (Sáb)
+    const startingDayOfWeek = firstDayOfMonth.getDay();
     const daysInMonth = lastDayOfMonth.getDate();
 
     const days = [];
 
-    // Días del mes anterior
     const prevMonthLastDay = new Date(year, month, 0).getDate();
     for (let i = startingDayOfWeek - 1; i >= 0; i--) {
       days.push({
         date: new Date(year, month - 1, prevMonthLastDay - i),
-        isCurrentMonth: false,
-        isPrevMonth: true
+        isCurrentMonth: false
       });
     }
 
-    // Días del mes actual
     for (let i = 1; i <= daysInMonth; i++) {
       days.push({
         date: new Date(year, month, i),
@@ -78,47 +103,42 @@ export default function CitasCalendario({
       });
     }
 
-    // Días del mes siguiente para completar 35 o 42 celdas
-    const totalCells = days.length > 35 ? 42 : 35;
-    const nextDaysNeeded = totalCells - days.length;
-    for (let i = 1; i <= nextDaysNeeded; i++) {
+    const remainingCells = 42 - days.length;
+    for (let i = 1; i <= remainingCells; i++) {
       days.push({
         date: new Date(year, month + 1, i),
-        isCurrentMonth: false,
-        isNextMonth: true
+        isCurrentMonth: false
       });
     }
 
     return days;
   }, [year, month]);
 
-  // Filtrado de citas por médico seleccionado
   const citasFiltradas = useMemo(() => {
     return citas.filter(c => {
       if (medicoFilter === 'todos') return true;
-      const medicoId = typeof c.medico === 'object' ? c.medico?._id : c.medico;
-      return medicoId === medicoFilter;
+      const medId = typeof c.medico === 'object' ? c.medico?._id : c.medico;
+      return String(medId) === String(medicoFilter);
     });
   }, [citas, medicoFilter]);
 
-  // Agrupación de citas por fecha (formato YYYY-MM-DD)
   const citasPorFecha = useMemo(() => {
     const map = {};
     citasFiltradas.forEach(c => {
       if (!c.fechaHora) return;
-      const dateObj = new Date(c.fechaHora);
-      const key = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+      const d = new Date(c.fechaHora);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       if (!map[key]) map[key] = [];
       map[key].push(c);
     });
     return map;
   }, [citasFiltradas]);
 
-  // Obtener citas del día seleccionado
-  const selectedDateKey = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
-  const citasDelDiaSeleccionado = citasPorFecha[selectedDateKey] || [];
+  const citasDelDiaSeleccionado = useMemo(() => {
+    const key = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
+    return citasPorFecha[key] || [];
+  }, [selectedDate, citasPorFecha]);
 
-  // Ordenar citas del día por hora
   citasDelDiaSeleccionado.sort((a, b) => new Date(a.fechaHora) - new Date(b.fechaHora));
 
   const isSelectedDay = (d) => {
@@ -134,190 +154,351 @@ export default function CitasCalendario({
            d.getDate() === today.getDate();
   };
 
+  // 🎯 Controladores de Arrastre (Drag & Drop)
+  // 🎯 Controladores de Arrastre (Drag & Drop) optimizados y sin parpadeo
+  const handleDragStart = (e, cita) => {
+    setDraggedCita(cita);
+    e.dataTransfer.setData('text/plain', cita._id);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragEnd = () => {
+    setDraggedCita(null);
+    setDragOverDayKey(null);
+  };
+
+  const handleDragOver = (e, dayKey) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverDayKey !== dayKey) {
+      setDragOverDayKey(dayKey);
+    }
+  };
+
+  const handleDragLeave = (e, dayKey) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // Evitar parpadeo si el cursor se mueve hacia un elemento hijo de la misma celda
+    if (e.currentTarget.contains(e.relatedTarget)) {
+      return;
+    }
+    if (dragOverDayKey === dayKey) {
+      setDragOverDayKey(null);
+    }
+  };
+
+  const handleDropOnDay = (e, targetDate) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverDayKey(null);
+
+    if (!draggedCita) return;
+
+    const fechaOriginal = new Date(draggedCita.fechaHora);
+    const nuevaFecha = new Date(targetDate);
+
+    // Si se suelta en el mismo día, informar al usuario amigablemente
+    if (
+      fechaOriginal.getFullYear() === nuevaFecha.getFullYear() &&
+      fechaOriginal.getMonth() === nuevaFecha.getMonth() &&
+      fechaOriginal.getDate() === nuevaFecha.getDate()
+    ) {
+      setDraggedCita(null);
+      toast.info('La cita ya está programada en este día');
+      return;
+    }
+
+    const hh = String(fechaOriginal.getHours()).padStart(2, '0');
+    const mm = String(fechaOriginal.getMinutes()).padStart(2, '0');
+
+    // Abrir el modal moderno de confirmación
+    setModalReprogramar({
+      cita: draggedCita,
+      fechaOriginal,
+      nuevaFecha,
+      horaSeleccionada: `${hh}:${mm}`
+    });
+
+    setDraggedCita(null);
+  };
+
+  // Confirmar la reprogramación desde el modal
+  const handleConfirmarReprogramacion = () => {
+    if (!modalReprogramar) return;
+
+    const { cita, nuevaFecha, horaSeleccionada } = modalReprogramar;
+    const [hh, mm] = (horaSeleccionada || '09:00').split(':').map(Number);
+    const fechaFinal = new Date(nuevaFecha);
+    fechaFinal.setHours(hh || 0, mm || 0, 0, 0);
+
+    onReprogramarCita?.(cita._id, fechaFinal.toISOString());
+    setSelectedDate(fechaFinal);
+    setModalReprogramar(null);
+  };
+
+  const styles = UIClasses.citasCalendario;
+
   return (
-    <div className="space-y-6">
-      {/* Barra Superior del Calendario: Mes, Navegación y Filtro de Médicos */}
-      <div className="bg-white/80 backdrop-blur-xl border border-slate-100 p-6 rounded-[2rem] shadow-premium flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className={styles.container}>
+      {/* Barra de Control de Navegación y Filtros */}
+      <div className={styles.headerCard}>
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-200">
             <CalendarIcon className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-xl font-black text-slate-800 tracking-tight">
-              {MESES[month]} <span className="text-indigo-600 font-bold">{year}</span>
-            </h2>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+            <div className="flex items-center gap-2">
+              <h2 className={styles.monthTitle}>
+                {MESES[month]} <span className="text-indigo-600 font-bold">{year}</span>
+              </h2>
+              {/* Badge visual de modo arrastre */}
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-2xs">
+                <ArrowsRightLeftIcon className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
+                Arrastre Activo
+              </span>
+            </div>
+            <p className={styles.periodSummaryText}>
               {citasFiltradas.length} {citasFiltradas.length === 1 ? 'Cita registrada' : 'Citas registradas en el período'}
+              <span className="hidden lg:inline text-indigo-600 font-bold ml-2">• Toma cualquier cita y suéltala en el día deseado</span>
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           {/* Selector de Filtro por Médico */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium">
-            <FunnelIcon className="w-4 h-4 text-slate-400" />
-            <select
+          <div className={styles.filterSelectWrapper}>
+            <UI.Select
               value={medicoFilter}
               onChange={(e) => setMedicoFilter(e.target.value)}
-              className="bg-transparent font-bold text-slate-700 outline-none text-xs cursor-pointer"
-            >
-              <option value="todos">Todos los Médicos</option>
-              {medicos.map(m => (
-                <option key={m._id} value={m._id}>
-                  Dr. {m.nombre} ({m.especialidad || 'General'})
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "todos", label: "Todos los Médicos" },
+                ...medicos.map(m => ({ value: m._id, label: `Dr. ${m.nombre} (${m.especialidad || 'General'})` }))
+              ]}
+            />
           </div>
 
           {/* Navegación Mes Anterior / Hoy / Mes Siguiente */}
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-            <button
+          <div className={styles.navGroup}>
+            <UI.Btn
               onClick={handlePrevMonth}
-              className="p-2 hover:bg-white text-slate-600 rounded-lg transition-colors"
+              variant="secondary"
+              size="sm"
+              icon={ChevronLeftIcon}
               title="Mes Anterior"
-            >
-              <ChevronLeftIcon className="w-4 h-4" />
-            </button>
-            <button
+            />
+            <UI.Btn
               onClick={handleToday}
-              className="px-3 py-1.5 text-xs font-black uppercase tracking-wider text-indigo-600 hover:bg-white rounded-lg transition-colors"
+              variant="secondary"
+              size="sm"
             >
               Hoy
-            </button>
-            <button
+            </UI.Btn>
+            <UI.Btn
               onClick={handleNextMonth}
-              className="p-2 hover:bg-white text-slate-600 rounded-lg transition-colors"
+              variant="secondary"
+              size="sm"
+              icon={ChevronRightIcon}
               title="Mes Siguiente"
-            >
-              <ChevronRightIcon className="w-4 h-4" />
-            </button>
+            />
           </div>
         </div>
       </div>
 
-      {/* Layout Grid: Cuadrícula del Mes (Izquierda/Superior) y Detalle del Día (Derecha/Inferior) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        
+      {/* Indicador flotante NO intrusivo al arrastrar (Cero desplazamiento de cuadrícula) */}
+      <AnimatePresence>
+        {draggedCita && (
+          <motion.div
+            initial={{ opacity: 0, y: 30, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 30, scale: 0.95 }}
+            transition={{ duration: 0.15 }}
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex items-center gap-3 px-5 py-3 rounded-2xl bg-slate-900/95 text-white shadow-2xl backdrop-blur-md border border-white/10 text-xs font-bold"
+          >
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shrink-0">
+              <ArrowsRightLeftIcon className="w-4 h-4 animate-spin" />
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Reubicando cita médica:</span>
+              <span className="text-white font-black text-xs truncate max-w-[220px]">{obtenerNombrePaciente(draggedCita)}</span>
+            </div>
+            <span className="ml-2 text-[10px] bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 px-2.5 py-1 rounded-xl shrink-0">
+              Suelta en cualquier día del mes
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Layout Grid: Cuadrícula del Mes y Detalle del Día */}
+      <div className={styles.gridContainer}>
         {/* Matriz Mensual */}
-        <div className="lg:col-span-8 bg-white/90 backdrop-blur-xl border border-slate-100 rounded-[2.5rem] p-6 shadow-premium">
+        <div className={styles.monthMatrix}>
           {/* Encabezado Días de la Semana */}
-          <div className="grid grid-cols-7 gap-2 mb-3 text-center">
+          <div className={styles.weekdayHeader}>
             {DIAS_SEMANA.map((dia, idx) => (
-              <div key={idx} className="py-2 text-[11px] font-black uppercase tracking-widest text-slate-400">
+              <div key={idx} className={styles.weekdayText}>
                 {dia}
               </div>
             ))}
           </div>
 
           {/* Celdas del Calendario */}
-          <div className="grid grid-cols-7 gap-2">
+          <div 
+            className={styles.daysGrid}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) {
+                setDragOverDayKey(null);
+              }
+            }}
+          >
             {calendarDays.map((item, idx) => {
               const dayKey = `${item.date.getFullYear()}-${String(item.date.getMonth() + 1).padStart(2, '0')}-${String(item.date.getDate()).padStart(2, '0')}`;
               const dayCitas = citasPorFecha[dayKey] || [];
               const selected = isSelectedDay(item.date);
               const today = isTodayDay(item.date);
-
-              // Conteo por estados
-              const confirmadasCount = dayCitas.filter(c => c.estado === 'confirmada').length;
-              const pendientesCount = dayCitas.filter(c => c.estado === 'pendiente').length;
+              const isDragOver = dragOverDayKey === dayKey;
 
               return (
-                <button
+                <div
                   key={idx}
                   onClick={() => setSelectedDate(item.date)}
+                  onDragOver={(e) => handleDragOver(e, dayKey)}
+                  onDragLeave={(e) => handleDragLeave(e, dayKey)}
+                  onDrop={(e) => handleDropOnDay(e, item.date)}
                   className={`
-                    min-h-[90px] p-2.5 rounded-2xl text-left border transition-all flex flex-col justify-between relative group
-                    ${selected ? 'border-indigo-600 bg-indigo-600/5 shadow-lg shadow-indigo-100 ring-2 ring-indigo-500/20' : 'border-slate-100 hover:border-indigo-200 bg-slate-50/50 hover:bg-white'}
-                    ${!item.isCurrentMonth ? 'opacity-40 grayscale' : ''}
+                    ${styles.dayCell}
+                    ${selected ? styles.dayCellSelected : styles.dayCellCurrent}
+                    ${!item.isCurrentMonth ? styles.dayCellOther : ''}
+                    ${isDragOver ? '!border-indigo-500 !bg-indigo-50/70 ring-2 ring-indigo-500 z-10 shadow-md' : ''}
+                    transition-colors duration-150 cursor-pointer relative group select-none
                   `}
                 >
-                  <div className="flex justify-between items-center w-full">
-                    <span className={`
-                      text-xs font-black w-6 h-6 rounded-full flex items-center justify-center transition-colors
-                      ${today ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200' : (selected ? 'bg-indigo-100 text-indigo-700 font-black' : 'text-slate-700')}
-                    `}>
-                      {item.date.getDate()}
-                    </span>
-
-                    {dayCitas.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[9px] font-black">
-                        {dayCitas.length}
+                  {/* Contenedor interior inmune a interferencias de eventos durante el arrastre */}
+                  <div className={`flex flex-col justify-between h-full w-full ${draggedCita ? 'pointer-events-none' : ''}`}>
+                    <div className="flex justify-between items-center w-full">
+                      <span className={`
+                        ${styles.dayNumber}
+                        ${today ? styles.dayNumberToday : (selected ? styles.dayNumberSelected : styles.dayNumberText)}
+                      `}>
+                        {item.date.getDate()}
                       </span>
-                    )}
+
+                      {dayCitas.length > 0 && (
+                        <UI.Badge text={dayCitas.length} variant="gray" />
+                      )}
+                    </div>
+
+                    {/* Previsualización de Citas en el día (Arrastrables) */}
+                    <div className={styles.previewContainer}>
+                      {dayCitas.slice(0, 2).map((c, cIdx) => {
+                        const horaStr = new Date(c.fechaHora).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+                        const medicoNombre = typeof c.medico === 'object' ? c.medico?.nombre : 'Dr.';
+                        return (
+                          <div 
+                            key={cIdx} 
+                            draggable={true}
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              handleDragStart(e, c);
+                            }}
+                            onDragEnd={handleDragEnd}
+                            title="Arrastra para mover de fecha"
+                            className={`
+                              ${c.estado === 'confirmada' ? styles.previewChipConfirmada :
+                                c.estado === 'pendiente' ? styles.previewChipPendiente :
+                                styles.previewChipDefault}
+                              cursor-grab active:cursor-grabbing hover:scale-[1.02] transition-transform select-none shadow-2xs
+                            `}
+                          >
+                            <span className="font-mono shrink-0">{horaStr}</span>
+                            <span className="truncate">{medicoNombre}</span>
+                          </div>
+                        );
+                      })}
+
+                      {dayCitas.length > 2 && (
+                        <span className={styles.moreChip}>
+                          +{dayCitas.length - 2} más
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Previsualización de Citas en el día */}
-                  <div className="mt-2 space-y-1 w-full overflow-hidden">
-                    {dayCitas.slice(0, 2).map((c, cIdx) => {
-                      const horaStr = new Date(c.fechaHora).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
-                      const medicoNombre = typeof c.medico === 'object' ? c.medico?.nombre : 'Dr.';
-                      return (
-                        <div 
-                          key={cIdx} 
-                          className={`
-                            text-[9px] font-bold p-1 rounded-md truncate flex items-center gap-1
-                            ${c.estado === 'confirmada' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
-                              c.estado === 'pendiente' ? 'bg-amber-50 text-amber-700 border border-amber-100' :
-                              'bg-slate-100 text-slate-600'}
-                          `}
-                        >
-                          <span className="font-mono shrink-0">{horaStr}</span>
-                          <span className="truncate">{medicoNombre}</span>
-                        </div>
-                      );
-                    })}
-
-                    {dayCitas.length > 2 && (
-                      <span className="text-[9px] font-extrabold text-indigo-600 block text-right">
-                        +{dayCitas.length - 2} más
+                  {/* Overlay absoluto de destino de arrastre (Cero Layout Shift) */}
+                  {isDragOver && (
+                    <div className="absolute inset-0 bg-indigo-500/15 border-2 border-indigo-600 rounded-2xl pointer-events-none z-20 flex flex-col items-center justify-center p-1 backdrop-blur-[0.5px]">
+                      <span className="bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg shadow-md flex items-center gap-1">
+                        <ArrowRightIcon className="w-3 h-3" /> Soltar aquí
                       </span>
-                    )}
-                  </div>
-                </button>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
         </div>
 
         {/* Columna Derecha: Detalle de Citas del Día Seleccionado */}
-        <div className="lg:col-span-4 bg-white/90 backdrop-blur-xl border border-slate-100 rounded-[2.5rem] p-6 shadow-premium flex flex-col">
-          <div className="border-b border-slate-100 pb-4 mb-4 flex justify-between items-center">
+        <div className={styles.detailCard}>
+          <div className={styles.detailHeader}>
             <div>
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Agenda del Día</span>
-              <h3 className="text-base font-black text-slate-800 capitalize">
+              <span className={styles.detailHeaderLabel}>Agenda del Día</span>
+              <h3 className={styles.detailTitle}>
                 {selectedDate.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}
               </h3>
             </div>
-            <span className="px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-full text-xs font-black font-mono">
-              {citasDelDiaSeleccionado.length} {citasDelDiaSeleccionado.length === 1 ? 'Cita' : 'Citas'}
+            <UI.Badge 
+              text={`${citasDelDiaSeleccionado.length} ${citasDelDiaSeleccionado.length === 1 ? 'Cita' : 'Citas'}`} 
+              variant="info" 
+            />
+          </div>
+
+          {/* Banner de Ayuda de Arrastre */}
+          <div className="px-5 py-2.5 bg-indigo-50/50 border-b border-indigo-100/60 flex items-center justify-between text-[11px] text-indigo-700 font-bold">
+            <span className="flex items-center gap-1.5">
+              <ArrowsRightLeftIcon className="w-3.5 h-3.5 text-indigo-600" />
+              Toma cualquier cita y arrástrala a otro día para moverla
             </span>
           </div>
 
           {/* Lista de Citas en el Día Seleccionado */}
-          <div className="flex-1 overflow-y-auto space-y-3 pr-1 max-h-[500px] custom-scrollbar">
+          <div className={styles.detailList}>
             {citasDelDiaSeleccionado.length === 0 ? (
-              <div className="py-16 text-center text-slate-400">
+              <div className={styles.emptyDetail}>
                 <CalendarIcon className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                <p className="font-black text-xs uppercase tracking-wider">No hay citas agendadas para este día</p>
-                <p className="text-[10px] text-slate-400 mt-1">Selecciona otro día o programa una nueva cita.</p>
+                <p className={styles.emptyTitle}>No hay citas agendadas para este día</p>
+                <p className={styles.emptySubtitle}>Selecciona otro día o arrastra una cita aquí para programarla.</p>
               </div>
             ) : (
               citasDelDiaSeleccionado.map((cita) => {
                 const hora = new Date(cita.fechaHora).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
                 const doctor = typeof cita.medico === 'object' ? cita.medico : null;
-                const paciente = typeof cita.paciente === 'object' ? cita.paciente : null;
+                const isDraggingThis = draggedCita?._id === cita._id;
+                const nombrePaciente = obtenerNombrePaciente(cita);
 
                 return (
-                  <UI.AnimatedBox
+                  <div
                     key={cita._id}
-                    animation="entrance"
-                    className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3 hover:border-indigo-200 transition-all group"
+                    draggable={true}
+                    onDragStart={(e) => handleDragStart(e, cita)}
+                    onDragEnd={handleDragEnd}
+                    className={`
+                      ${styles.citaItem}
+                      cursor-grab active:cursor-grabbing hover:shadow-md transition-all duration-200 border-l-4
+                      ${cita.estado === 'confirmada' ? 'border-l-emerald-500' : cita.estado === 'pendiente' ? 'border-l-amber-500' : 'border-l-slate-300'}
+                      ${isDraggingThis ? 'opacity-40 border-dashed border-2 border-indigo-400 bg-indigo-50/50' : ''}
+                    `}
+                    title="Arrastra esta cita a cualquier día del mes para reprogramarla"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 bg-white px-2.5 py-1 rounded-xl border border-slate-200 shadow-sm">
-                        <ClockIcon className="w-3.5 h-3.5 text-indigo-500" />
-                        <span className="text-xs font-black text-slate-800 font-mono">{hora} HRS</span>
+                      <div className="flex items-center gap-2">
+                        <div className="p-1 rounded bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors cursor-grab" title="Arrastra desde aquí">
+                          <ArrowsRightLeftIcon className="w-3.5 h-3.5" />
+                        </div>
+                        <div className={styles.timeBadge}>
+                          <ClockIcon className="w-3.5 h-3.5 text-indigo-500" />
+                          <span className={styles.timeText}>{hora} HRS</span>
+                        </div>
                       </div>
                       <UI.Badge 
                         text={cita.estado} 
@@ -330,25 +511,23 @@ export default function CitasCalendario({
                     </div>
 
                     <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center gap-2 text-xs font-black text-slate-800">
+                      <div className={styles.doctorRow}>
                         <UserIcon className="w-4 h-4 text-indigo-600 shrink-0" />
                         <span>Dr. {doctor?.nombre || 'Médico Asignado'}</span>
                         {doctor?.especialidad && (
-                          <span className="text-[9px] font-bold bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded">
-                            {doctor.especialidad}
-                          </span>
+                          <UI.Badge text={doctor.especialidad} variant="info" />
                         )}
                       </div>
 
-                      <div className="text-xs font-medium text-slate-600 pl-6">
-                        <span className="text-slate-400 font-bold uppercase text-[10px] block">Paciente:</span>
-                        <span className="font-bold text-slate-700">
-                          {paciente ? `${paciente.nombre} ${paciente.apellidoPaterno || ''}` : 'Paciente registrado'}
+                      <div className={styles.pacienteRow}>
+                        <span className={styles.pacienteLabel}>Paciente:</span>
+                        <span className={styles.pacienteName}>
+                          {nombrePaciente}
                         </span>
                       </div>
 
                       {cita.motivoVisita && (
-                        <p className="text-[11px] text-slate-500 italic pl-6 pt-1 border-t border-slate-200/50 mt-2">
+                        <p className={styles.motivoText}>
                           "{cita.motivoVisita}"
                         </p>
                       )}
@@ -356,28 +535,171 @@ export default function CitasCalendario({
 
                     {/* Acciones Rápidas en la Cita */}
                     {((rol === 'medico' || rol === 'admin') && cita.estado === 'pendiente') && (
-                      <div className="flex gap-2 pt-2 border-t border-slate-200/60 justify-end">
-                        <button
-                          onClick={() => onStatusChange?.(cita._id, 'confirmada')}
-                          className={UIClasses.buttons.actionSuccess + " py-1 px-3 text-[10px] uppercase font-black tracking-wider flex items-center gap-1"}
+                      <div className={styles.actionRow}>
+                        <UI.Btn
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onStatusChange?.(cita._id, 'confirmada');
+                          }}
+                          variant="success"
+                          size="sm"
+                          icon={CheckCircleIcon}
                         >
-                          <CheckCircleIcon className="w-3.5 h-3.5" /> Confirmar
-                        </button>
-                        <button
-                          onClick={() => onStatusChange?.(cita._id, 'cancelada')}
-                          className={UIClasses.buttons.actionDanger + " py-1 px-3 text-[10px] uppercase font-black tracking-wider flex items-center gap-1"}
+                          Confirmar
+                        </UI.Btn>
+                        <UI.Btn
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onStatusChange?.(cita._id, 'cancelada');
+                          }}
+                          variant="danger"
+                          size="sm"
+                          icon={XCircleIcon}
                         >
-                          <XCircleIcon className="w-3.5 h-3.5" /> Cancelar
-                        </button>
+                          Cancelar
+                        </UI.Btn>
                       </div>
                     )}
-                  </UI.AnimatedBox>
+                  </div>
                 );
               })
             )}
           </div>
         </div>
       </div>
+
+      {/* 🚀 Modal Moderno de Confirmación de Reprogramación (Framer Motion) */}
+      <AnimatePresence>
+        {modalReprogramar && (
+          <div 
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md"
+            onClick={() => setModalReprogramar(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 20 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Cabecera con degradado */}
+              <div className="p-6 bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-700 text-white relative">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center text-white shadow-inner">
+                    <CalendarDaysIcon className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black tracking-tight">¿Reprogramar Cita Médica?</h3>
+                    <p className="text-xs text-indigo-100 font-medium">Reasigna la fecha y hora de atención del paciente</p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setModalReprogramar(null)}
+                  className="absolute top-5 right-5 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                  title="Cerrar ventana"
+                >
+                  <XMarkIcon className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Cuerpo del Modal */}
+              <div className="p-6 space-y-5">
+                {/* Tarjeta de Datos del Paciente y Doctor */}
+                <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80 flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 text-white flex items-center justify-center font-black text-sm shadow-md shadow-indigo-500/20 shrink-0">
+                    {obtenerNombrePaciente(modalReprogramar.cita).substring(0, 2).toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-black text-slate-900 uppercase tracking-tight truncate">
+                      {obtenerNombrePaciente(modalReprogramar.cita)}
+                    </p>
+                    <p className="text-xs font-bold text-slate-500 mt-0.5">
+                      {obtenerNombreMedico(modalReprogramar.cita)}
+                    </p>
+                    {modalReprogramar.cita?.motivoVisita && (
+                      <p className="text-xs text-slate-400 italic truncate mt-0.5">
+                        "{modalReprogramar.cita.motivoVisita}"
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Comparador de Fechas (Anterior vs. Nueva) */}
+                <div className="grid grid-cols-2 gap-3 items-center">
+                  {/* Fecha Anterior */}
+                  <div className="p-3.5 bg-rose-50/70 rounded-2xl border border-rose-100 text-left">
+                    <span className="text-[10px] font-black text-rose-500 uppercase tracking-wider block mb-1">
+                      📅 Fecha Actual
+                    </span>
+                    <p className="text-xs font-black text-slate-800 capitalize">
+                      {modalReprogramar.fechaOriginal.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    </p>
+                    <span className="text-[11px] text-slate-500 font-bold block mt-0.5">
+                      {modalReprogramar.fechaOriginal.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} HRS
+                    </span>
+                  </div>
+
+                  {/* Nueva Fecha */}
+                  <div className="p-3.5 bg-emerald-50/80 rounded-2xl border border-emerald-200 text-left ring-2 ring-emerald-500/20">
+                    <span className="text-[10px] font-black text-emerald-700 uppercase tracking-wider block mb-1">
+                      ✨ Nueva Fecha
+                    </span>
+                    <p className="text-xs font-black text-slate-900 capitalize">
+                      {modalReprogramar.nuevaFecha.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    </p>
+                    <span className="text-[11px] text-emerald-800 font-black block mt-0.5">
+                      {modalReprogramar.horaSeleccionada} HRS
+                    </span>
+                  </div>
+                </div>
+
+                {/* Ajuste de Hora de la Cita */}
+                <div className="p-4 bg-indigo-50/60 rounded-2xl border border-indigo-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <ClockIcon className="w-5 h-5 text-indigo-600" />
+                    <div>
+                      <span className="text-xs font-black text-indigo-950 block">Hora de la cita:</span>
+                      <span className="text-[11px] text-slate-500">Puedes ajustarla o mantenerla</span>
+                    </div>
+                  </div>
+
+                  <input
+                    type="time"
+                    value={modalReprogramar.horaSeleccionada}
+                    onChange={(e) => setModalReprogramar({
+                      ...modalReprogramar,
+                      horaSeleccionada: e.target.value
+                    })}
+                    className="px-3 py-1.5 bg-white border border-indigo-200 rounded-xl text-xs font-black text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer shadow-2xs"
+                  />
+                </div>
+              </div>
+
+              {/* Botones de Acción */}
+              <div className="p-5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setModalReprogramar(null)}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleConfirmarReprogramacion}
+                  className="px-6 py-2.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 shadow-md shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer active:scale-95 uppercase tracking-wider"
+                >
+                  <CheckCircleIcon className="w-4 h-4" />
+                  Confirmar y Mover
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

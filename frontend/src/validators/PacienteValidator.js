@@ -8,7 +8,7 @@ export const pacienteSchema = z.object({
   apellidoMaterno: z.string().optional().or(z.literal('')),
 
   genero: z.enum(['Masculino', 'Femenino', 'Otro'], {
-    errorMap: () => ({ message: 'Selecciona un género válido' })
+    message: 'Selecciona un género válido'
   }),
 
   fechaNacimiento: z.string().refine(val => {

@@ -1,0 +1,40 @@
+meta {
+  name: 2. Crear Cotización con Laboratorio
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/cotizaciones
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "paciente": "Sergio Castillo",
+    "medico": "Dr. Fernando Ruiz",
+    "cliente": "Vía Salud",
+    "servicios": [
+      {
+        "nombre": "Biometría Hemática Completa",
+        "precio": 350.00,
+        "cantidad": 1,
+        "tipo": "laboratorio"
+      },
+      {
+        "nombre": "Química Sanguínea 6 Elementos",
+        "precio": 420.00,
+        "cantidad": 1,
+        "tipo": "laboratorio"
+      }
+    ],
+    "descuento": 0,
+    "notas": "Cotización generada desde Bruno API Test"
+  }
+}

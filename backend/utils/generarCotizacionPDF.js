@@ -2,12 +2,99 @@ const PDFDocument = require('pdfkit');
 const path = require('path');
 const fs = require('fs');
 const Configuracion = require('../models/configuracion');
+const Orden = require('../models/ordenes');
 
 /**
- * Genera un buffer de PDF para una cotización.
+ * Parsea y desglosa cadenas compuestas de servicios (ej. "laboratorio (+1 laboratorio), EGO")
+ * asignando sus cantidades y precios individuales.
+ */
+const desglosarServiciosPaciente = (servicioStr, totalFila = 0, catalogoPrecios = {}) => {
+  if (!servicioStr) {
+    return [{ nombre: 'Servicio General', cantidad: 1, precioUnitario: totalFila, subtotal: totalFila }];
+  }
+
+  // Dividir respetando paréntesis
+  const partes = servicioStr.split(/,\s*(?![^()]*\))/).map(p => p.trim()).filter(Boolean);
+  if (partes.length === 0) {
+    return [{ nombre: servicioStr, cantidad: 1, precioUnitario: totalFila, subtotal: totalFila }];
+  }
+
+  let items = [];
+  let sumaConocida = 0;
+  let itemsSinPrecio = [];
+
+  partes.forEach((parte) => {
+    let nombre = parte;
+    let cantidad = 1;
+
+    // Detectar "(+N nombre)" o "(Nx)" o "(+N)"
+    const matchPlus = parte.match(/^(.*?)\s*\(\+(\d+)(?:\s+.*?)?\)$/i);
+    const matchMult = parte.match(/^(.*?)\s*\((\d+)\s*[xX]\)$/i);
+
+    if (matchPlus) {
+      nombre = matchPlus[1].trim();
+      cantidad = 1 + parseInt(matchPlus[2], 10);
+    } else if (matchMult) {
+      nombre = matchMult[1].trim();
+      cantidad = parseInt(matchMult[2], 10);
+    }
+
+    const key = nombre.toLowerCase().trim();
+    const precioCat = catalogoPrecios[key];
+
+    if (precioCat !== undefined && Number(precioCat) > 0) {
+      const pUnit = Number(precioCat);
+      const sub = pUnit * cantidad;
+      sumaConocida += sub;
+      items.push({ nombre, cantidad, precioUnitario: pUnit, subtotal: sub });
+    } else {
+      itemsSinPrecio.push({ nombre, cantidad });
+    }
+  });
+
+  // Repartir proporcionalmente el monto restante si hubo items no encontrados en el catálogo
+  if (itemsSinPrecio.length > 0) {
+    const remanente = Math.max(0, totalFila - sumaConocida);
+    const totalCantSinPrecio = itemsSinPrecio.reduce((acc, it) => acc + it.cantidad, 0) || 1;
+    const precioPromedio = remanente / totalCantSinPrecio;
+
+    itemsSinPrecio.forEach((it) => {
+      const sub = precioPromedio * it.cantidad;
+      items.push({ nombre: it.nombre, cantidad: it.cantidad, precioUnitario: precioPromedio, subtotal: sub });
+    });
+  }
+
+  // Si solo hay 1 item y no cuadró con totalFila, fijar exacto
+  if (items.length === 1 && totalFila > 0) {
+    items[0].subtotal = totalFila;
+    items[0].precioUnitario = totalFila / (items[0].cantidad || 1);
+  }
+
+  return items;
+};
+
+/**
+ * Genera un buffer de PDF para una cotización con diseño editorial premium y desglose de servicios.
  */
 const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}, modoCaptura = 'cantidad') => {
-  const config = await Configuracion.findOne() || {};
+  const [config, ordenesList] = await Promise.all([
+    Configuracion.findOne().catch(() => ({})),
+    Orden.find({}).catch(() => [])
+  ]);
+
+  // Construir mapa de precios de catálogo
+  const catalogoPrecios = {};
+  (ordenesList || []).forEach((o) => {
+    if (o.servicio) {
+      const p = (o.grupoServicio || [])[0]?.precio || 0;
+      catalogoPrecios[o.servicio.toLowerCase().trim()] = p;
+    }
+    (o.grupoServicio || []).forEach((gs) => {
+      if (gs.estudio) catalogoPrecios[gs.estudio.toLowerCase().trim()] = gs.precio;
+      if (gs.servicio) catalogoPrecios[gs.servicio.toLowerCase().trim()] = gs.precio;
+    });
+  });
+
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({ 
@@ -35,7 +122,7 @@ const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}, modoCapt
       };
 
       // --- 🏥 ENCABEZADO ---
-      if (config.logo?.data) {
+      if (config?.logo?.data) {
         try { 
           doc.image(config.logo.data, 40, 40, { width: 85 }); 
         } catch (err) {
@@ -46,24 +133,24 @@ const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}, modoCapt
       doc.fillColor(colors.primary)
          .fontSize(15)
          .font('Helvetica-Bold')
-         .text(config.nombreClinica || 'UNIDAD DE DIAGNÓSTICO', 150, 45, { width: 250, align: 'left' });
+         .text(config?.nombreClinica || 'UNIDAD DE DIAGNÓSTICO', 150, 45, { width: 250, align: 'left' });
       
       doc.fillColor(colors.secondary)
          .fontSize(8)
          .font('Helvetica')
-         .text(config.direccion || 'Dirección no configurada', 150, doc.y + 3, { width: 280 });
+         .text(config?.direccion || 'Dirección no configurada', 150, doc.y + 3, { width: 280 });
       
       doc.fillColor(colors.accent)
          .fontSize(8)
          .font('Helvetica-Bold')
-         .text(`${config.telefono || ''}  •  ${config.correo || ''}`, 150, doc.y + 2);
+         .text(`${config?.telefono || ''}  •  ${config?.correo || ''}`, 150, doc.y + 2);
 
       // Metadatos Cotización (Derecha - Badge)
       doc.rect(420, 35, 150, 68).fill(colors.light);
       doc.strokeColor(colors.border).lineWidth(0.5).rect(420, 35, 150, 68).stroke();
       
       doc.fillColor(colors.primary).fontSize(9).font('Helvetica-Bold').text('PRESUPUESTO MÉDICO', 420, 45, { width: 150, align: 'center' });
-      doc.fillColor(colors.accent).fontSize(12).text(`FOLIO ${cotizacion._id?.toString().substring(0,6).toUpperCase() || 'REF-N/A'}`, 420, 58, { width: 150, align: 'center' });
+      doc.fillColor(colors.accent).fontSize(12).text(`FOLIO #${cotizacion._id?.toString().substring(0,6).toUpperCase() || 'REF-N/A'}`, 420, 58, { width: 150, align: 'center' });
       
       doc.fillColor(colors.muted).fontSize(6).font('Helvetica').text('FECHA DE EMISIÓN', 420, 75, { width: 150, align: 'center' });
       doc.fillColor(colors.text).fontSize(8).font('Helvetica-Bold').text(cotizacion.fechaCotizacion ? new Date(cotizacion.fechaCotizacion).toLocaleDateString('es-MX') : 'N/A', 420, 83, { width: 150, align: 'center' });
@@ -81,7 +168,7 @@ const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}, modoCapt
       doc.fillColor(colors.text).fontSize(11).font('Helvetica-Bold').text(cotizacion.cliente || 'PÚBLICO EN GENERAL', 40, receiverY + 25, { width: 300 });
       doc.fontSize(8).font('Helvetica');
       doc.fillColor(colors.muted).text('SOLICITADO POR:', 40, receiverY + 42).fillColor(colors.text).font('Helvetica-Bold').text(cotizacion.usuario || 'Sistema', 115, receiverY + 42);
-      doc.fillColor(colors.muted).text('MEDIO:', 40, receiverY + 54).fillColor(colors.text).font('Helvetica-Bold').text(cotizacion.medio || 'Directo', 75, receiverY + 54);
+      doc.fillColor(colors.muted).text('MÉDICO:', 40, receiverY + 54).fillColor(colors.text).font('Helvetica-Bold').text(cotizacion.medico || 'Directo', 85, receiverY + 54);
 
       const resX = 350;
       doc.fillColor(colors.muted).text('VENCIMIENTO:', resX, receiverY + 25);
@@ -92,34 +179,30 @@ const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}, modoCapt
       // --- 🛒 TABLA DE CONCEPTOS ---
       doc.moveDown(6);
       const tableTop = doc.y + 10;
-      const colWidths = modoCaptura === 'paciente' 
-        ? { paciente: 140, servicio: 280, importe: 100 }
-        : { servicio: 320, cantidad: 50, uni: 70, importe: 80 };
 
       doc.rect(40, tableTop, 530, 22).fill(colors.primary);
       doc.fillColor(colors.white).fontSize(7).font('Helvetica-Bold');
       
       if (modoCaptura === 'paciente') {
-        doc.text('PACIENTE', 45, tableTop + 7, { width: colWidths.paciente });
-        doc.text('ESTUDIOS / SERVICIOS SOLICITADOS', 185, tableTop + 7, { width: colWidths.servicio });
-        doc.text('SUBTOTAL', 470, tableTop + 7, { width: colWidths.importe, align: 'right' });
+        doc.text('PACIENTE', 45, tableTop + 7, { width: 120 });
+        doc.text('ESTUDIOS / SERVICIOS SOLICITADOS', 170, tableTop + 7, { width: 200 });
+        doc.text('PRECIO IND.', 375, tableTop + 7, { width: 75, align: 'right' });
+        doc.text('SUBTOTAL', 460, tableTop + 7, { width: 100, align: 'right' });
       } else {
-        doc.text('DESCRIPCIÓN DEL SERVICIO', 45, tableTop + 7, { width: colWidths.servicio });
-        doc.text('CANT.', 365, tableTop + 7, { width: colWidths.cantidad, align: 'center' });
-        doc.text('P. UNITARIO', 415, tableTop + 7, { width: colWidths.uni, align: 'right' });
-        doc.text('TOTAL', 485, tableTop + 7, { width: colWidths.importe, align: 'right' });
+        doc.text('DESCRIPCIÓN DEL SERVICIO', 45, tableTop + 7, { width: 310 });
+        doc.text('CANT.', 360, tableTop + 7, { width: 45, align: 'center' });
+        doc.text('P. UNITARIO', 410, tableTop + 7, { width: 70, align: 'right' });
+        doc.text('TOTAL', 485, tableTop + 7, { width: 80, align: 'right' });
       }
 
-      doc.moveDown(1.2);
+      doc.moveDown(1.5);
       doc.fillColor(colors.text).font('Helvetica').fontSize(8);
 
       let totalCalculado = 0;
       const items = Array.isArray(cotizacion.productos) ? cotizacion.productos : [];
 
       items.forEach((item) => {
-        const y = doc.y;
-        doc.lineWidth(0.2).strokeColor(colors.border).moveTo(40, y + 15).lineTo(570, y + 15).stroke();
-
+        const yInicio = doc.y;
         const nombreServicio = item.servicio || serviciosMapeados[item.servicio_id] || 'Servicio';
         const precio = Number(item.precioUnitario || 0);
         const cant = Number(item.cantidad || 1);
@@ -127,29 +210,55 @@ const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}, modoCapt
         totalCalculado += sub;
 
         if (modoCaptura === 'paciente') {
-          doc.fillColor(colors.text).font('Helvetica-Bold').text(item.paciente || 'S/N', 45, y, { width: colWidths.paciente });
-          doc.font('Helvetica').text(nombreServicio, 185, y, { width: colWidths.servicio });
-          doc.font('Helvetica-Bold').text(`$ ${sub.toFixed(2)}`, 470, y, { width: colWidths.importe, align: 'right' });
+          // Desglosar subservicios si el paciente tiene varios
+          const serviciosDesglosados = desglosarServiciosPaciente(nombreServicio, sub, catalogoPrecios);
+
+          // Nombre del paciente en negrita a la izquierda
+          doc.fillColor(colors.text).font('Helvetica-Bold').fontSize(8.5).text(item.paciente || 'S/N', 45, yInicio, { width: 120 });
+
+          // Renderizar cada servicio en su propia línea alineada
+          let subY = yInicio;
+          serviciosDesglosados.forEach((s) => {
+            doc.font('Helvetica').fontSize(8).fillColor(colors.text);
+            const labelServicio = s.cantidad > 1 ? `• ${s.nombre} (${s.cantidad}x)` : `• ${s.nombre}`;
+            doc.text(labelServicio, 170, subY, { width: 200 });
+
+            doc.font('Helvetica-Bold').fontSize(8).fillColor(colors.secondary);
+            doc.text(`$ ${Number(s.subtotal).toFixed(2)}`, 375, subY, { width: 75, align: 'right' });
+
+            subY += 13;
+          });
+
+          // Subtotal general del paciente alineado a la derecha
+          doc.font('Helvetica-Bold').fontSize(9).fillColor(colors.primary);
+          doc.text(`$ ${sub.toFixed(2)}`, 460, yInicio, { width: 100, align: 'right' });
+
+          const yFin = Math.max(subY, yInicio + 15);
+          doc.lineWidth(0.3).strokeColor(colors.border).moveTo(40, yFin + 4).lineTo(570, yFin + 4).stroke();
+          doc.y = yFin + 8;
         } else {
-          doc.fillColor(colors.text).font('Helvetica-Bold').text(nombreServicio, 45, y, { width: colWidths.servicio });
-          doc.font('Helvetica').text(cant.toString(), 365, y, { width: colWidths.cantidad, align: 'center' });
-          doc.text(`$ ${precio.toFixed(2)}`, 415, y, { width: colWidths.uni, align: 'right' });
-          doc.font('Helvetica-Bold').text(`$ ${sub.toFixed(2)}`, 485, y, { width: colWidths.importe, align: 'right' });
+          doc.fillColor(colors.text).font('Helvetica-Bold').text(nombreServicio, 45, yInicio, { width: 310 });
+          doc.font('Helvetica').text(cant.toString(), 360, yInicio, { width: 45, align: 'center' });
+          doc.text(`$ ${precio.toFixed(2)}`, 410, yInicio, { width: 70, align: 'right' });
+          doc.font('Helvetica-Bold').text(`$ ${sub.toFixed(2)}`, 485, yInicio, { width: 80, align: 'right' });
+
+          doc.lineWidth(0.3).strokeColor(colors.border).moveTo(40, yInicio + 15).lineTo(570, yInicio + 15).stroke();
+          doc.y = yInicio + 18;
         }
-        
-        doc.moveDown(1.6);
+
         if (doc.y > 640) doc.addPage();
       });
 
       // --- 💰 TOTALES ---
-      doc.moveDown(2);
+      doc.moveDown(1.5);
       if (doc.y > 540) doc.addPage();
       
       const totalsY = doc.y + 10;
-      const subtotal = Number(cotizacion.subtotales || totalCalculado);
-      const ivaVal = Number(cotizacion.iva || 0);
+      const subtotal = Number(cotizacion.subtotales !== undefined ? cotizacion.subtotales : totalCalculado);
+      const ivaPct = cotizacion.ivaPorcentaje !== undefined ? Number(cotizacion.ivaPorcentaje) : 16;
+      const ivaVal = cotizacion.iva !== undefined ? Number(cotizacion.iva) : Number((subtotal * (ivaPct / 100)).toFixed(2));
       const desc = Number(cotizacion.descuento || 0);
-      const grandTotal = Number(cotizacion.total || (subtotal + ivaVal - desc));
+      const grandTotal = Number(cotizacion.total !== undefined ? cotizacion.total : (subtotal + ivaVal - desc));
 
       const totalsLeft = 380;
       doc.fillColor(colors.muted).fontSize(8).font('Helvetica');
@@ -158,10 +267,10 @@ const generarCotizacionPDF = async (cotizacion, serviciosMapeados = {}, modoCapt
       
       if (desc > 0) {
         doc.fillColor(colors.muted).font('Helvetica').text('DESCUENTO:', totalsLeft, doc.y + 2);
-        doc.fillColor('#ef4444').font('Helvetica-Bold').text(`- $ ${desc.toFixed(2)}`, totalsLeft + 90, doc.y - 10, { width: 90, align: 'right' });
+        doc.fillColor(colors.danger).font('Helvetica-Bold').text(`- $ ${desc.toFixed(2)}`, totalsLeft + 90, doc.y - 10, { width: 90, align: 'right' });
       }
 
-      doc.fillColor(colors.muted).font('Helvetica').text('IVA (16%):', totalsLeft, doc.y + 2, { width: 80, align: 'right' });
+      doc.fillColor(colors.muted).font('Helvetica').text(`IVA (${ivaPct}%):`, totalsLeft, doc.y + 2, { width: 80, align: 'right' });
       doc.fillColor(colors.text).font('Helvetica-Bold').text(`$ ${ivaVal.toFixed(2)}`, totalsLeft + 90, doc.y - 10, { width: 90, align: 'right' });
 
       doc.rect(totalsLeft, doc.y + 6, 185, 26).fill(colors.primary);

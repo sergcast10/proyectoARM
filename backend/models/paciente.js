@@ -38,13 +38,31 @@ const pacienteSchema = new mongoose.Schema({
   strict: false
 });
 
+// 🧹 Sanitizar campos opcionales para evitar colisiones con índices únicos sparse (vacío "" vs undefined)
+pacienteSchema.pre('validate', function(next) {
+  const camposOpcionales = [
+    'curp', 'email', 'telefono', 'direccion', 'entidadFederativa',
+    'municipio', 'padreTutor', 'comentarios', 'apellidoMaterno'
+  ];
+
+  camposOpcionales.forEach(campo => {
+    if (this[campo] !== undefined && (this[campo] === null || (typeof this[campo] === 'string' && this[campo].trim() === ''))) {
+      this[campo] = undefined;
+    }
+  });
+
+  next();
+});
+
 // 🚀 Índices para búsquedas rápidas de pacientes
 pacienteSchema.index({ nombre: 1 });
 pacienteSchema.index({ apellidoPaterno: 1 });
 pacienteSchema.index({ email: 1 });
 
 const auditPlugin = require('../utils/auditPlugin');
+const tenantPlugin = require('../utils/tenantPlugin');
 pacienteSchema.plugin(auditPlugin);
+pacienteSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('Paciente', pacienteSchema);
  

@@ -30,13 +30,18 @@ const logAction = async ({ userId, nickname, action, req, io }) => {
     // 1. Guardar en Base de Datos
     const newLog = await Log.create(logData);
 
-    // 2. Notificar vía Socket.io
+    // 2. Notificar vía Socket.io de forma segmentada por Tenant
     if (io) {
-      io.emit('new-activity', {
+      const payload = {
         ...logData,
         _id: newLog._id
-      });
-      console.log(`📡 Notificación de actividad emitida: ${action}`);
+      };
+      const tenantId = req?.tenantId || req?.user?.tenantId;
+      if (tenantId) {
+        io.to(`tenant:${tenantId}`).emit('new-activity', payload);
+      } else {
+        io.emit('new-activity', payload);
+      }
     }
 
   } catch (err) {

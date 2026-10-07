@@ -6,8 +6,34 @@ const handleCastErrorDB = (err) => {
 };
 
 const handleDuplicateFieldsDB = (err) => {
-  const value = err.errmsg.match(/(["'])(\\?.)*?\1/)[0];
-  const message = `Campo duplicado: ${value}. Por favor use otro valor.`;
+  let campo = 'registro';
+  let valor = '';
+  
+  if (err.keyValue && Object.keys(err.keyValue).length > 0) {
+    campo = Object.keys(err.keyValue)[0];
+    valor = err.keyValue[campo];
+  } else if (err.errmsg) {
+    const match = err.errmsg.match(/(["'])(\\?.)*?\1/);
+    if (match) valor = match[0].replace(/['"]/g, '');
+  }
+
+  const nombresAmigables = {
+    curp: 'CURP',
+    rfc: 'RFC',
+    email: 'Correo Electrónico',
+    cedulaProfesional: 'Cédula Profesional',
+    cedulaEspecialidad: 'Cédula de Especialidad',
+    nickname: 'Nombre de Usuario',
+    folio: 'Folio',
+    clienteNumero: 'Número de Cliente',
+    telefono: 'Teléfono'
+  };
+
+  const campoLegible = nombresAmigables[campo] || campo;
+  const message = valor 
+    ? `El ${campoLegible} "${valor}" ya se encuentra registrado. Por favor use un valor diferente.`
+    : `El campo ${campoLegible} ya cuenta con un registro en la base de datos.`;
+
   return new AppError(message, 400);
 };
 
@@ -54,6 +80,13 @@ const sendErrorProd = (err, res) => {
 };
 
 module.exports = (err, req, res, next) => {
+  // Asegurar cabeceras CORS en respuestas de error para evitar que el navegador oculte el error real
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+
   err.statusCode = err.statusCode || 500;
   err.status = err.status || 'error';
 
@@ -64,9 +97,9 @@ module.exports = (err, req, res, next) => {
       const errors = Object.values(err.errors).map((el) => el.message);
       err.message = `Error de validación: ${errors.join('. ')}`;
     } else if (err.code === 11000) {
-      err.statusCode = 400;
-      const value = err.errmsg ? err.errmsg.match(/(["'])(\\?.)*?\1/)[0] : '';
-      err.message = `Campo duplicado: ${value}. Ya existe en la base de datos.`;
+      const dupError = handleDuplicateFieldsDB(err);
+      err.statusCode = dupError.statusCode;
+      err.message = dupError.message;
     }
 
     console.error('🔥 Error en el Backend [DEV]:', err);

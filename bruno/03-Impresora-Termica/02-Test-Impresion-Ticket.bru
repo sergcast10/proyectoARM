@@ -1,0 +1,24 @@
+meta {
+  name: 2. Test de Impresión de Ticket
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/impresora/test
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "modo": "red",
+    "ip": "192.168.1.200",
+    "puerto": 9100
+  }
+}

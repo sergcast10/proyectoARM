@@ -1,4 +1,5 @@
-import { PlusIcon, TrashIcon, XMarkIcon, BeakerIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, TrashIcon, BeakerIcon } from '@heroicons/react/24/outline';
+import { motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { listarMedicos } from '../api/medicos';
@@ -49,6 +50,27 @@ const CLINICAL_FIELDS = {
     { key: 'factorReumatoide', label: 'Factor Reumatoide', unit: 'UI/mL', ref: '< 14.0' },
     { key: 'proteinaCReactiva', label: 'Proteína C Reactiva', unit: 'mg/L', ref: '< 5.0' }
   ]
+};
+
+const evaluarRangoReferencia = (valorStr, rangoStr) => {
+  if (!valorStr || !rangoStr) return { esAnormal: false, flag: '' };
+  const numVal = parseFloat(valorStr);
+  if (isNaN(numVal)) return { esAnormal: false, flag: '' };
+
+  if (rangoStr.includes('-')) {
+    const parts = rangoStr.split('-').map(p => parseFloat(p.trim()));
+    if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+      if (numVal < parts[0]) return { esAnormal: true, flag: 'LOW' };
+      if (numVal > parts[1]) return { esAnormal: true, flag: 'HIGH' };
+    }
+  } else if (rangoStr.startsWith('<')) {
+    const maxVal = parseFloat(rangoStr.replace('<', '').trim());
+    if (!isNaN(maxVal) && numVal > maxVal) return { esAnormal: true, flag: 'HIGH' };
+  } else if (rangoStr.startsWith('>')) {
+    const minVal = parseFloat(rangoStr.replace('>', '').trim());
+    if (!isNaN(minVal) && numVal < minVal) return { esAnormal: true, flag: 'LOW' };
+  }
+  return { esAnormal: false, flag: '' };
 };
 
 export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = null }) {
@@ -152,19 +174,13 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
       
       itemData[field] = value;
       
-      if (field === 'valor') {
-        const valNum = parseFloat(value);
-        if (!isNaN(valNum)) {
-          const fieldConfig = CLINICAL_FIELDS[section]?.find(f => f.key === key);
-          if (fieldConfig && fieldConfig.ref) {
-            const parts = fieldConfig.ref.split(' - ').map(Number);
-            if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-              itemData.esAnormal = valNum < parts[0] || valNum > parts[1];
-            }
-          }
-        }
-      }
-      
+      const valStr = field === 'valor' ? value : (itemData.valor || '');
+      const refStr = field === 'rangoReferencia' ? value : (itemData.rangoReferencia || CLINICAL_FIELDS[section]?.find(f => f.key === key)?.ref || '');
+
+      const evalRes = evaluarRangoReferencia(valStr, refStr);
+      itemData.esAnormal = evalRes.esAnormal;
+      itemData.flag = evalRes.flag;
+
       sectionData[key] = itemData;
       return {
         ...prev,
@@ -174,7 +190,7 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!formData.pacienteId || !formData.medicoSolicitante) {
       return toast.warning('Seleccione el Paciente y el Médico Solicitante');
     }
@@ -197,278 +213,253 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
     }
   };
 
-  if (!isOpen) return null;
+  const opcionesPacientes = pacientes.map(p => ({
+    id: p._id,
+    nombre: `${p.nombre} ${p.apellido || p.apellidoPaterno || ''}`.trim()
+  }));
+
+  const opcionesMedicos = medicos.map(m => ({
+    id: m._id,
+    nombre: `${m.nombre} - ${m.especialidad || 'General'}`.trim()
+  }));
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-        <Motion.div 
-          initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-          className="bg-white rounded-2xl shadow-xl w-full max-w-4xl flex flex-col max-h-[90vh] overflow-hidden"
-        >
-          {/* Header */}
-          <div className="flex justify-between items-center p-6 border-b border-slate-100 bg-slate-50/50">
-            <div>
-              <h2 className="text-xl font-black text-slate-800 uppercase tracking-tight flex items-center gap-2">
-                <BeakerIcon className="w-6 h-6 text-indigo-600" />
-                {reporte ? 'Editar Reporte Clínico' : 'Nuevo Reporte Clínico'}
-              </h2>
-              <p className="text-sm text-slate-500 font-medium mt-1">Vincula pacientes, doctores, ingresa muestras y edita parámetros clínicos.</p>
-            </div>
-            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
-              <XMarkIcon className="w-5 h-5" />
-            </button>
-          </div>
+    <UI.ModalGeneral
+      titulo={reporte ? 'Editar Reporte Clínico' : 'Nuevo Reporte Clínico'}
+      mostrar={isOpen}
+      onClose={onClose}
+      useForm={true}
+      formId="reporteForm"
+      onSubmit={handleSubmit}
+      tamano="5xl"
+      footer={
+        <div className="flex justify-end gap-3 w-full">
+          <UI.Btn variant="secondary" onClick={onClose} disabled={isSubmitting}>
+            Cancelar
+          </UI.Btn>
+          <UI.Btn variant="primary" type="submit" form="reporteForm" disabled={isSubmitting}>
+            {isSubmitting ? 'Guardando...' : (reporte ? 'Guardar Cambios' : 'Ingresar Reporte')}
+          </UI.Btn>
+        </div>
+      }
+    >
+      {/* 🧭 Navegación por Pestañas Clínicas */}
+      <div className="px-2 pb-4 border-b border-slate-100 flex gap-2 overflow-x-auto scrollbar-hide">
+        {CLINICAL_TABS.map(tab => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveClinicalTab(tab.id)}
+            className={`pb-2.5 px-3 text-xs font-bold uppercase tracking-wider transition-all relative whitespace-nowrap ${
+              activeClinicalTab === tab.id 
+                ? 'text-indigo-600 font-extrabold' 
+                : 'text-slate-400 hover:text-slate-600'
+            }`}
+          >
+            {tab.label}
+            {activeClinicalTab === tab.id && (
+              <Motion.div 
+                layoutId="activeTabUnderline" 
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-full" 
+              />
+            )}
+          </button>
+        ))}
+      </div>
 
-          {/* Navigation Clinical Tabs */}
-          <div className="px-6 pt-4 border-b border-slate-100 bg-slate-50/30 flex gap-2 overflow-x-auto scrollbar-hide">
-            {CLINICAL_TABS.map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveClinicalTab(tab.id)}
-                className={`pb-3 px-3 text-xs font-bold uppercase tracking-wider transition-all relative whitespace-nowrap ${
-                  activeClinicalTab === tab.id 
-                    ? 'text-indigo-600 font-extrabold' 
-                    : 'text-slate-400 hover:text-slate-600'
-                }`}
-              >
-                {tab.label}
-                {activeClinicalTab === tab.id && (
-                  <Motion.div 
-                    layoutId="activeTabUnderline" 
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600" 
+      {/* 📋 Contenido del Formulario */}
+      <div className="py-4">
+        {loadingConfig ? (
+          <div className="flex flex-col items-center justify-center py-16">
+            <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+            <p className="text-sm font-bold text-indigo-600 mt-4 uppercase tracking-widest animate-pulse">Cargando catálogos...</p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            
+            {/* --- TAB DATOS GENERALES --- */}
+            {activeClinicalTab === 'general' && (
+              <UI.AnimatedBox animation="slide" className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <UI.Select 
+                    label="Paciente"
+                    value={formData.pacienteId}
+                    onChange={(e) => setFormData({...formData, pacienteId: e?.target?.value ?? e})}
+                    options={opcionesPacientes}
+                    placeholder="-- Seleccionar Paciente --"
                   />
-                )}
-              </button>
-            ))}
-          </div>
+                  
+                  <UI.Select 
+                    label="Médico Solicitante (Sólo Activos)"
+                    value={formData.medicoSolicitante}
+                    onChange={(e) => setFormData({...formData, medicoSolicitante: e?.target?.value ?? e})}
+                    options={opcionesMedicos}
+                    placeholder="-- Seleccionar Médico --"
+                  />
+                </div>
 
-          {/* Content Area */}
-          <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
-            {loadingConfig ? (
-              <div className="flex flex-col items-center justify-center py-20">
-                <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-                <p className="text-sm font-bold text-indigo-600 mt-4 uppercase tracking-widest animate-pulse">Cargando catálogos...</p>
-              </div>
-            ) : (
-              <form id="reporteForm" onSubmit={handleSubmit} className="space-y-6">
-                
-                {/* --- TAB DATOS GENERALES --- */}
-                {activeClinicalTab === 'general' && (
-                  <UI.AnimatedBox 
-                    animation="slide"
-                    className="space-y-6"
-                  >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className={UIClasses.text.label}>Paciente</label>
-                        <select 
-                          required
-                          value={formData.pacienteId}
-                          onChange={(e) => setFormData({...formData, pacienteId: e.target.value})}
-                          className={UIClasses.inputs.text}
-                        >
-                          <option value="">-- Seleccionar Paciente --</option>
-                          {pacientes.map(p => (
-                            <option key={p._id} value={p._id}>{p.nombre} {p.apellido || p.apellidoPaterno || ''}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={UIClasses.text.label}>Médico Solicitante (Sólo Activos)</label>
-                        <select 
-                          required
-                          value={formData.medicoSolicitante}
-                          onChange={(e) => setFormData({...formData, medicoSolicitante: e.target.value})}
-                          className={UIClasses.inputs.text}
-                        >
-                          <option value="">-- Seleccionar Médico --</option>
-                          {medicos.map(m => (
-                            <option key={m._id} value={m._id}>{m.nombre} - {m.especialidad}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
+                <div className="pt-4 border-t border-slate-100">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-bold text-slate-800 text-sm uppercase tracking-wide">Trazabilidad de Muestras Registradas</h3>
+                    <UI.Btn variant="secondary" onClick={handleMuestraAdd} size="sm" icon={PlusIcon}>
+                      Agregar Tubo
+                    </UI.Btn>
+                  </div>
 
-                    <div className="pt-4 border-t border-slate-100">
-                      <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-bold text-slate-800">Trazabilidad de Muestras Registradas</h3>
-                        <button type="button" onClick={handleMuestraAdd} className={UIClasses.buttons.secondary + " py-1.5 px-3 text-xs"}>
-                          <PlusIcon className="w-4 h-4 mr-1" /> Agregar Tubo
-                        </button>
-                      </div>
+                  <div className="space-y-3">
+                    {formData.muestras.length === 0 ? (
+                      <p className="text-xs text-slate-400 text-center py-6 bg-slate-50 border border-dashed border-slate-200 rounded-2xl">
+                        No hay muestras registradas aún.
+                      </p>
+                    ) : (
+                      formData.muestras.map((muestra, idx) => (
+                        <div key={idx} className="flex flex-col md:flex-row gap-3 items-center bg-slate-50/60 p-3.5 rounded-2xl border border-slate-200/80">
+                          <input 
+                            type="text" placeholder="Ej. Sangre, Orina" required
+                            value={muestra.tipoMuestra}
+                            onChange={(e) => handleMuestraChange(idx, 'tipoMuestra', e.target.value)}
+                            className={UIClasses.inputs.text + " w-full md:w-1/4"}
+                          />
+                          <input 
+                            type="text" placeholder="Código de Barras" 
+                            value={muestra.codigoBarras}
+                            onChange={(e) => handleMuestraChange(idx, 'codigoBarras', e.target.value)}
+                            className={UIClasses.inputs.text + " w-full md:w-1/4 font-mono text-sm"}
+                          />
+                          <UI.Select 
+                            value={muestra.estado}
+                            onChange={(e) => handleMuestraChange(idx, 'estado', e?.target?.value ?? e)}
+                            options={[
+                              { id: 'pendiente', nombre: 'Pendiente' },
+                              { id: 'recolectada', nombre: 'Recolectada' },
+                              { id: 'procesada', nombre: 'Procesada' },
+                              { id: 'rechazada', nombre: 'Rechazada' }
+                            ]}
+                            className="w-full md:w-1/4"
+                          />
+                          <UI.Btn variant="danger" size="sm" onClick={() => handleMuestraRemove(idx)} className="p-2">
+                            <TrashIcon className="w-4 h-4" />
+                          </UI.Btn>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
 
-                      <div className="space-y-3">
-                        {formData.muestras.length === 0 ? (
-                          <p className="text-sm text-slate-400 text-center py-4 bg-slate-50 border border-dashed rounded-lg">No hay muestras registradas aún.</p>
-                        ) : (
-                          formData.muestras.map((muestra, idx) => (
-                            <div key={idx} className="flex flex-col md:flex-row gap-3 items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
-                              <input 
-                                type="text" placeholder="Ej. Sangre, Orina" required
-                                value={muestra.tipoMuestra}
-                                onChange={(e) => handleMuestraChange(idx, 'tipoMuestra', e.target.value)}
-                                className={UIClasses.inputs.text + " w-full md:w-1/4"}
-                              />
-                              <input 
-                                type="text" placeholder="Código de Barras" 
-                                value={muestra.codigoBarras}
-                                onChange={(e) => handleMuestraChange(idx, 'codigoBarras', e.target.value)}
-                                className={UIClasses.inputs.text + " w-full md:w-1/4 font-mono text-sm"}
-                              />
-                              <select 
-                                value={muestra.estado}
-                                onChange={(e) => handleMuestraChange(idx, 'estado', e.target.value)}
-                                className={UIClasses.inputs.text + " w-full md:w-1/4"}
-                              >
-                                <option value="pendiente">Pendiente</option>
-                                <option value="recolectada">Recolectada</option>
-                                <option value="procesada">Procesada</option>
-                                <option value="rechazada">Rechazada</option>
-                              </select>
-                              <button type="button" onClick={() => handleMuestraRemove(idx)} className="text-red-500 p-2 hover:bg-red-50 rounded-lg">
-                                <TrashIcon className="w-5 h-5" />
-                              </button>
-                            </div>
-                          ))
+                <div className="pt-6 border-t border-slate-100">
+                  <UI.Label className="mb-2">Interpretación Médica y Conclusión</UI.Label>
+                  <textarea 
+                    value={formData.observacionesGenerales || ''}
+                    onChange={(e) => setFormData({...formData, observacionesGenerales: e.target.value})}
+                    placeholder="Escribe la interpretación clínica de los resultados aquí..."
+                    className={UIClasses.inputs.textarea + " w-full h-32 focus:ring-indigo-500"}
+                  />
+                </div>
+              </UI.AnimatedBox>
+            )}
+
+            {/* --- TABS CLÍNICOS DINÁMICOS --- */}
+            {activeClinicalTab !== 'general' && (
+              <UI.AnimatedBox key={activeClinicalTab} animation="slide" className="space-y-6">
+                <div className="bg-indigo-50/50 border border-indigo-100/80 p-4 rounded-2xl flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-black text-indigo-950 uppercase text-xs tracking-wider">
+                      Edición de Parámetros Clínicos
+                    </h3>
+                    <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                      Ingresa los valores. Si exceden los rangos sugeridos se marcarán como "Fuera de Rango" automáticamente.
+                    </p>
+                  </div>
+                  <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full font-black uppercase font-mono">
+                    {CLINICAL_TABS.find(t => t.id === activeClinicalTab)?.label}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {CLINICAL_FIELDS[activeClinicalTab]?.map(field => {
+                    const sectionData = formData[activeClinicalTab] || {};
+                    const item = sectionData[field.key] || { valor: '', unidad: field.unit, rangoReferencia: field.ref, esAnormal: false, fuente: 'Manual' };
+                    
+                    return (
+                      <div 
+                        key={field.key} 
+                        className={`p-4 rounded-2xl border transition-all relative overflow-hidden flex flex-col gap-3 ${
+                          item.esAnormal 
+                            ? 'bg-red-50/30 border-red-200/60 shadow-sm' 
+                            : 'bg-slate-50 border-slate-200/60 hover:border-slate-300 shadow-sm'
+                        }`}
+                      >
+                        {item.esAnormal && (
+                          <div className="absolute top-0 left-0 right-0 h-1 bg-red-500 animate-pulse"></div>
                         )}
-                      </div>
-                    </div>
-
-                    <div className="pt-6 border-t border-slate-100">
-                      <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                        Interpretación Médica y Conclusión
-                      </h3>
-                      <textarea 
-                        value={formData.observacionesGenerales || ''}
-                        onChange={(e) => setFormData({...formData, observacionesGenerales: e.target.value})}
-                        placeholder="Escribe la interpretación clínica de los resultados aquí (ej. Biometría dentro de rangos normales, se sugiere seguimiento)..."
-                        className={UIClasses.inputs.text + " w-full h-32 p-4 text-sm resize-none focus:ring-indigo-500"}
-                      />
-                    </div>
-                  </UI.AnimatedBox>
-                )}
-
-                {/* --- TABS CLÍNICOS DINÁMICOS --- */}
-                {activeClinicalTab !== 'general' && (
-                  <UI.AnimatedBox 
-                    key={activeClinicalTab}
-                    animation="slide"
-                    className="space-y-6"
-                  >
-                    <div className="bg-indigo-50/50 border border-indigo-100/80 p-4 rounded-2xl flex items-center justify-between mb-4">
-                      <div>
-                        <h3 className="font-black text-indigo-950 uppercase text-xs tracking-wider">
-                          Edición de Parámetros Clínicos
-                        </h3>
-                        <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                          Ingresa los valores. Si exceden los rangos sugeridos se marcarán como "Fuera de Rango" automáticamente.
-                        </p>
-                      </div>
-                      <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full font-black uppercase font-mono">
-                        {CLINICAL_TABS.find(t => t.id === activeClinicalTab)?.label}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {CLINICAL_FIELDS[activeClinicalTab]?.map(field => {
-                        const sectionData = formData[activeClinicalTab] || {};
-                        const item = sectionData[field.key] || { valor: '', unidad: field.unit, rangoReferencia: field.ref, esAnormal: false, fuente: 'Manual' };
-                        
-                        return (
-                          <div 
-                            key={field.key} 
-                            className={`p-4 rounded-2xl border transition-all relative overflow-hidden flex flex-col gap-3 ${
-                              item.esAnormal 
-                                ? 'bg-red-50/30 border-red-200/60 shadow-sm' 
-                                : 'bg-slate-50 border-slate-200/60 hover:border-slate-300 shadow-sm'
-                            }`}
-                          >
-                            {item.esAnormal && (
-                              <div className="absolute top-0 left-0 right-0 h-1 bg-red-500 animate-pulse"></div>
-                            )}
-                            <div className="flex justify-between items-start">
-                              <div>
-                                <span className="text-[9px] font-black text-slate-400 font-mono uppercase tracking-widest">{field.key.toUpperCase()}</span>
-                                <h4 className="text-sm font-black text-slate-700">{field.label}</h4>
-                              </div>
-                              {item.esAnormal && (
-                                <span className="text-[9px] bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-black uppercase tracking-wide">Fuera de Rango</span>
-                              )}
-                            </div>
-                            
-                            <div className="grid grid-cols-3 gap-2 items-end">
-                              <div className="col-span-1">
-                                <label className="text-[9px] text-slate-400 font-black uppercase tracking-wider">Valor</label>
-                                <input 
-                                  type="text" 
-                                  value={item.valor}
-                                  onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'valor', e.target.value)}
-                                  className={UIClasses.inputs.text + " font-mono font-black text-center text-sm focus:ring-indigo-500 focus:border-indigo-500 " + (item.esAnormal ? 'border-red-300 focus:ring-red-500 focus:border-red-500' : '')}
-                                  placeholder="0.0"
-                                />
-                              </div>
-                              <div className="col-span-1">
-                                <label className="text-[9px] text-slate-400 font-black uppercase tracking-wider">Unidad</label>
-                                <input 
-                                  type="text" 
-                                  value={item.unidad}
-                                  onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'unidad', e.target.value)}
-                                  className={UIClasses.inputs.text + " font-mono text-center text-xs text-slate-500 bg-white/70"}
-                                />
-                              </div>
-                              <div className="col-span-1">
-                                <label className="text-[9px] text-slate-400 font-black uppercase tracking-wider">Rango Ref</label>
-                                <input 
-                                  type="text" 
-                                  value={item.rangoReferencia}
-                                  onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'rangoReferencia', e.target.value)}
-                                  className={UIClasses.inputs.text + " font-mono text-center text-[9px] text-slate-500 bg-white/70"}
-                                />
-                              </div>
-                            </div>
-                            
-                            <div className="flex items-center gap-2 mt-1">
-                              <input 
-                                type="checkbox"
-                                id={`anormal-${field.key}`}
-                                checked={item.esAnormal}
-                                onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'esAnormal', e.target.checked)}
-                                className="rounded text-red-600 focus:ring-red-500 border-slate-300 w-4 h-4 cursor-pointer"
-                              />
-                              <label htmlFor={`anormal-${field.key}`} className="text-xs font-bold text-slate-500 cursor-pointer select-none">
-                                Marcar como fuera de rango
-                              </label>
-                            </div>
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <span className="text-[9px] font-black text-slate-400 font-mono uppercase tracking-widest">{field.key.toUpperCase()}</span>
+                            <h4 className="text-sm font-black text-slate-700">{field.label}</h4>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </UI.AnimatedBox>
-                )}
-
-              </form>
+                          {item.esAnormal && (
+                            <span className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-wider border ${
+                              item.flag === 'HIGH' ? 'bg-red-100 text-red-700 border-red-200' :
+                              item.flag === 'LOW' ? 'bg-amber-100 text-amber-800 border-amber-200' :
+                              'bg-red-100 text-red-600 border-red-200'
+                            }`}>
+                              {item.flag === 'HIGH' ? '▲ ALTO' : item.flag === 'LOW' ? '▼ BAJO' : 'Fuera de Rango'}
+                            </span>
+                          )}
+                        </div>
+                        
+                        <div className="grid grid-cols-3 gap-2 items-end">
+                          <div className="col-span-1">
+                            <label className="text-[9px] text-slate-400 font-black uppercase tracking-wider">Valor</label>
+                            <input 
+                              type="text" 
+                              value={item.valor}
+                              onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'valor', e.target.value)}
+                              className={UIClasses.inputs.text + " font-mono font-black text-center text-sm focus:ring-indigo-500 focus:border-indigo-500 " + (item.esAnormal ? 'border-red-300 focus:ring-red-500 focus:border-red-500' : '')}
+                              placeholder="0.0"
+                            />
+                          </div>
+                          <div className="col-span-1">
+                            <label className="text-[9px] text-slate-400 font-black uppercase tracking-wider">Unidad</label>
+                            <input 
+                              type="text" 
+                              value={item.unidad}
+                              onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'unidad', e.target.value)}
+                              className={UIClasses.inputs.text + " font-mono text-center text-xs text-slate-500 bg-white/70"}
+                            />
+                          </div>
+                          <div className="col-span-1">
+                            <label className="text-[9px] text-slate-400 font-black uppercase tracking-wider">Rango Ref</label>
+                            <input 
+                              type="text" 
+                              value={item.rangoReferencia}
+                              onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'rangoReferencia', e.target.value)}
+                              className={UIClasses.inputs.text + " font-mono text-center text-[9px] text-slate-500 bg-white/70"}
+                            />
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center gap-2 mt-1">
+                          <input 
+                            type="checkbox"
+                            id={`anormal-${field.key}`}
+                            checked={item.esAnormal}
+                            onChange={(e) => handleClinicalValueChange(activeClinicalTab, field.key, 'esAnormal', e.target.checked)}
+                            className="rounded text-red-600 focus:ring-red-500 border-slate-300 w-4 h-4 cursor-pointer"
+                          />
+                          <label htmlFor={`anormal-${field.key}`} className="text-xs font-bold text-slate-500 cursor-pointer select-none">
+                            Marcar como fuera de rango
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </UI.AnimatedBox>
             )}
           </div>
-
-          {/* Footer */}
-          <div className="border-t border-slate-100 p-6 flex justify-end gap-3 bg-slate-50/50">
-            <button type="button" onClick={onClose} className={UIClasses.buttons.secondary}>Cancelar</button>
-            <button type="submit" form="reporteForm" disabled={isSubmitting} className={UIClasses.buttons.primary}>
-              {isSubmitting ? (
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span>Guardando...</span>
-                </div>
-              ) : (
-                reporte ? 'Guardar Cambios' : 'Ingresar Reporte'
-              )}
-            </button>
-          </div>
-        </Motion.div>
+        )}
       </div>
-    </AnimatePresence>
+    </UI.ModalGeneral>
   );
 }

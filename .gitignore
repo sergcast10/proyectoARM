@@ -1,5 +1,42 @@
-node_modules
+# Dependencias
+node_modules/
+.pnpm-store/
+
+# Entornos y credenciales
 .env
 .env.*
-*.log
+!.env.example
+
+# Archivos pesados y empaquetados
 *.tar
+*.rar
+*.rartemp
+*.zip
+*.7z
+*.mp4
+*.mkv
+*.avi
+*.iso
+
+# Sesiones de WhatsApp y navegador
+backend/.wwebjs_auth/
+backend/.wwebjs_cache/
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Backups y volcados
+backend/backups/
+backups/
+
+# Pruebas y scratch temporal
+scratch/
+
+# Distribución binaria y compilados locales pesados
+DISTRIBUCION_PRODUCCION_DOCKER/
+*.tmp
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*

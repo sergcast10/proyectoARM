@@ -102,3 +102,36 @@ exports.buscarClientes = catchAsync(async (req, res) => {
     const clientesEncontrados = await clientes.find(filtro).limit(20);
     res.json(clientesEncontrados);
 });
+
+// 📊 Exportar clientes a Excel
+exports.exportarExcel = catchAsync(async (req, res) => {
+    const { campo, valor } = req.query;
+    const filtro = buildSafeFilter(campo, valor);
+    const lista = await clientes.find(filtro).sort({ createdAt: -1 });
+
+    const { generarExcelClientes } = require('../utils/excelExportUtils');
+    const buffer = await generarExcelClientes(lista);
+
+    await logAction({
+        userId: req.user?.id || null,
+        nickname: req.user?.nickname || 'Sistema',
+        action: `Exportación de ${lista.length} clientes a Excel`,
+        req,
+        io: req.app.get('io')
+    });
+
+    const filename = `clientes_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+});
+
+// 📥 Descargar plantilla oficial para importación de clientes
+exports.descargarPlantilla = catchAsync(async (req, res) => {
+    const { generarPlantillaClientesExcel } = require('../utils/excelExportUtils');
+    const buffer = await generarPlantillaClientesExcel();
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="plantilla_clientes_oficial.xlsx"');
+    res.send(buffer);
+});

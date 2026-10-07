@@ -1,28 +1,96 @@
-import { BellIcon, ClockIcon, UserIcon } from '@heroicons/react/24/outline';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
+import { obtenerCitasHoy } from '@/api/citas';
+import { obtenerEstadoSuscripcion } from '@/api/suscripcion';
+import GuiaUsuarioModal from '@/components/GuiaUsuarioModal';
+import JarvisAssistant from '@/components/JarvisAssistant';
+import Navbar from '@/components/Navbar';
+import Sidebar from '@/components/Sidebar';
 import { useEffect, useState } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { io } from 'socket.io-client';
-import Sidebar from '@/components/Sidebar';
-import JarvisAssistant from '@/components/JarvisAssistant';
 import { UIClasses } from '../styles/UIClasses';
 
 export default function Layout({ children })  {
   const [isOpen, setIsOpen] = useState(true);
+  const [isConnected, setIsConnected] = useState(false);
   const [notifCount, setNotifCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
-  const [showDropdown, setShowDropdown] = useState(false);
+  const [mostrarGuia, setMostrarGuia] = useState(false);
+  const [alertaSuscripcion, setAlertaSuscripcion] = useState(null);
 
   const styles = UIClasses.layout;
 
-  // 🔔 Notificaciones en Tiempo Real
+  // ⌨️ Atajo de teclado global: Alt + G para abrir Guía de Usuario
   useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.altKey && (e.key === 'g' || e.key === 'G')) {
+        e.preventDefault();
+        setMostrarGuia(prev => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // 🔔 Notificaciones en Tiempo Real y Citas para Hoy
+  useEffect(() => {
+    // 1. Cargar y notificar citas programadas para el día de hoy
+    const cargarCitasHoy = async () => {
+      try {
+        const res = await obtenerCitasHoy();
+        const citasHoy = res.data?.data || [];
+        if (citasHoy.length > 0) {
+          setNotifCount(prev => prev + citasHoy.length);
+          const notifsCitas = citasHoy.map((cita) => {
+            const hora = new Date(cita.fechaHora).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+            const persona = cita.paciente ? `${cita.paciente.nombre} ${cita.paciente.apellidoPaterno || ''}` : (cita.medico?.nombre || 'Consulta');
+            return {
+              id: cita._id || Date.now() + Math.random(),
+              action: `Cita programada HOY a las ${hora} HRS - ${persona} ("${cita.motivoVisita || 'Sin motivo'}")`,
+              nickname: '📅 Agenda Hoy',
+              timestamp: new Date(cita.fechaHora),
+              type: 'warning',
+              isCitaHoy: true
+            };
+          });
+
+          setNotifications(prev => [...notifsCitas, ...prev.slice(0, 14)]);
+
+          toast.info(`📅 Aviso de Agenda: Tienes ${citasHoy.length} cita(s) programada(s) para hoy`, {
+            position: "top-right",
+            autoClose: 7000
+          });
+        }
+      } catch (err) {
+        console.error('Error al verificar citas de hoy:', err);
+      }
+    };
+
+    cargarCitasHoy();
+
     const token = localStorage.getItem('token');
-    const socket = io((import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/api$/, ''), {
+    const socketUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+    
+    const socket = io(socketUrl, {
       auth: { token },
       withCredentials: true,
-      transports: ['websocket', 'polling']
+      transports: ['polling', 'websocket'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 2000
+    });
+
+    socket.on('connect', () => {
+      setIsConnected(true);
+    });
+
+    socket.on('disconnect', () => {
+      setIsConnected(false);
+    });
+
+    socket.on('connect_error', () => {
+      // Capturar silenciosamente reintentos de conexión mientras el servidor backend reinicia
+      setIsConnected(false);
     });
 
     socket.on('notification', (data) => {
@@ -45,8 +113,45 @@ export default function Layout({ children })  {
       }
     });
 
+    // 💳 Verificación de Membresía SaaS y escucha de alertas (Solo para superadmin)
+    const rolActual = localStorage.getItem('rol');
+    const handleAlertaMembresia = (e) => {
+      if (e.detail && localStorage.getItem('rol') === 'superadmin') {
+        setAlertaSuscripcion(e.detail);
+      }
+    };
+    window.addEventListener('saas:alerta_membresia', handleAlertaMembresia);
+
+    if (token && rolActual === 'superadmin') {
+      obtenerEstadoSuscripcion()
+        .then(res => {
+          const data = res.data?.data;
+          if (data) {
+            if (data.estado === 'periodo_gracia') {
+              setAlertaSuscripcion({ tipo: 'periodo_gracia', dias: data.diasGraciaRestantes });
+            } else if (data.diasRestantes <= 5) {
+              setAlertaSuscripcion({ tipo: 'por_vencer', dias: data.diasRestantes });
+            }
+          }
+        })
+        .catch(() => {
+          // Silencioso en contingencia
+        });
+    }
+
+    const onSuscripcionRenovada = (datos) => {
+      if (localStorage.getItem('rol') === 'superadmin') {
+        setAlertaSuscripcion(null);
+        toast.success(datos.mensaje || '¡Suscripción SaaS renovada con éxito!', { position: 'top-right', autoClose: 5000 });
+      }
+    };
+    socket.on('suscripcion:renovada', onSuscripcionRenovada);
+
     return () => {
+      window.removeEventListener('saas:alerta_membresia', handleAlertaMembresia);
+      socket.off('suscripcion:renovada', onSuscripcionRenovada);
       try {
+        socket.off('connect_error');
         socket.off('notification');
         if (socket.connected) {
           socket.disconnect();
@@ -64,87 +169,49 @@ export default function Layout({ children })  {
       <Sidebar isOpen={isOpen} setIsOpen={setIsOpen} />
 
       <div className={styles.contentArea}>
+        {/* Banner Preventivo de Membresía SaaS (Oculto temporalmente a petición) */}
+        {false && alertaSuscripcion && localStorage.getItem('rol') === 'superadmin' && (
+          <div className={`py-2 px-4 text-xs font-bold transition-all shadow-xs ${
+            alertaSuscripcion.tipo === 'periodo_gracia'
+              ? 'bg-rose-600 text-white'
+              : 'bg-amber-400 text-amber-950'
+          }`}>
+            <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span className="text-base">⚠️</span>
+                <span>
+                  {alertaSuscripcion.tipo === 'periodo_gracia'
+                    ? `Atención: La membresía de la clínica ha expirado. Te quedan ${alertaSuscripcion.dias || 1} día(s) de periodo de gracia antes del bloqueo total.`
+                    : `Aviso de vencimiento: La membresía de tu clínica vence en ${alertaSuscripcion.dias || 1} día(s).`}
+                </span>
+              </div>
+              <Link
+                to="/membresia-vencida"
+                className={`px-3 py-1 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all shadow-xs ${
+                  alertaSuscripcion.tipo === 'periodo_gracia'
+                    ? 'bg-white text-rose-700 hover:bg-rose-50'
+                    : 'bg-amber-950 text-white hover:bg-black'
+                }`}
+              >
+                Renovar Ahora ➔
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Usando flex-1 para que el contenido ocupe el espacio restante */}
         
-        {/* Top Bar Premium */}
-        <header className={styles.topBar}>
-           <div className="flex items-center gap-4">
-              <h1 className="text-xl font-black text-slate-800 uppercase tracking-tighter">
-                  LABSYS <span className="text-indigo-600">PRO</span>
-              </h1>
-           </div>
-
-           <div className="flex items-center gap-8">
-              <div className="relative">
-                <button 
-                  onClick={() => setShowDropdown(!showDropdown)}
-                  className="p-3 text-slate-400 hover:text-indigo-600 transition-all relative bg-slate-50 rounded-xl border border-slate-100"
-                >
-                    <BellIcon className="h-5 w-5" />
-                    {notifCount > 0 && (
-                      <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 rounded-full border-2 border-white text-[10px] font-black text-white flex items-center justify-center animate-pulse">
-                        {notifCount}
-                      </span>
-                    )}
-                </button>
-
-                <AnimatePresence>
-                  {showDropdown && (
-                    <Motion.div
-                      {...UIClasses.motion.modal}
-                      className="absolute right-0 mt-4 w-96 bg-white rounded-[2rem] shadow-2xl border border-slate-100 z-50 overflow-hidden"
-                    >
-                      <div className="p-6 border-b border-slate-50 flex items-center justify-between bg-slate-50/50">
-                        <h3 className="font-black text-xs text-slate-700 uppercase tracking-widest">Notificaciones</h3>
-                        <span className="text-[9px] bg-indigo-100 text-indigo-600 px-2.5 py-1 rounded-lg font-black uppercase">Recientes</span>
-                      </div>
-
-                      <div className="max-h-96 overflow-y-auto custom-scrollbar">
-                        {notifications.length === 0 ? (
-                          <div className="p-12 text-center opacity-20 grayscale">
-                            <BellIcon className="h-12 w-12 mx-auto mb-4" />
-                            <p className="text-[10px] font-black uppercase tracking-widest">Sin actividad</p>
-                          </div>
-                        ) : (
-                          notifications.map((n) => (
-                            <div key={n.id} className="p-5 border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
-                              <div className="flex items-start gap-4">
-                                <div className={`h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                                  n.type === 'error' ? 'bg-red-50 text-red-500' : 'bg-indigo-50 text-indigo-600'
-                                }`}>
-                                  <UserIcon className="h-5 w-5" />
-                                </div>
-                                <div className="flex-1">
-                                  <p className="text-xs text-slate-600 font-bold leading-relaxed">
-                                    <span className="font-black text-slate-900">{n.nickname}</span> {n.action}
-                                  </p>
-                                  <span className="text-[9px] text-slate-400 font-black uppercase tracking-tighter mt-2 flex items-center gap-1">
-                                    <ClockIcon className="h-3 w-3" /> {n.timestamp.toLocaleTimeString()}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </Motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <div className="h-10 w-px bg-slate-100"></div>
-
-              <div className="flex items-center gap-4">
-                  <div className="text-right hidden sm:block">
-                      <p className="text-sm font-black text-slate-800 uppercase tracking-tight">Dr. Usuario</p>
-                      <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">Admin Global</p>
-                  </div>
-                  <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-lg shadow-indigo-100 flex items-center justify-center text-white font-black text-xs">
-                    DU
-                  </div>
-              </div>
-           </div>
-        </header>
+        {/* Navbar Moderno y Potenciado */}
+        <Navbar
+          isOpen={isOpen}
+          setIsOpen={setIsOpen}
+          notifCount={notifCount}
+          setNotifCount={setNotifCount}
+          notifications={notifications}
+          setNotifications={setNotifications}
+          onOpenHelp={() => setMostrarGuia(true)}
+          isConnected={isConnected}
+        />
 
         {/* Área de Scrolleo Principal */}
         <main className={styles.mainScrollable}>
@@ -154,6 +221,12 @@ export default function Layout({ children })  {
       
       {/* Asistente Global Flotante */}
       <JarvisAssistant />
+
+      {/* Modal Guía de Usuario y Tour Interactivo */}
+      <GuiaUsuarioModal 
+        isOpen={mostrarGuia} 
+        onClose={() => setMostrarGuia(false)} 
+      />
     </div>
   );
 }

@@ -9,8 +9,7 @@ const InsumoSchema = new mongoose.Schema({
   clave: { 
     type: String, 
     required: [true, 'La clave es obligatoria'], 
-    trim: true,
-    unique: true
+    trim: true
   },
   insumo: { 
     type: String, 
@@ -34,7 +33,10 @@ const InsumoSchema = new mongoose.Schema({
 });
 
 // Índices para mejorar las búsquedas por clave o texto
-InsumoSchema.index({ clave: 1 });
+InsumoSchema.index({ tenantId: 1, clave: 1 });
 InsumoSchema.index({ insumo: 'text', grupo: 'text' });
+
+const tenantPlugin = require('../utils/tenantPlugin');
+InsumoSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('Insumo', InsumoSchema);

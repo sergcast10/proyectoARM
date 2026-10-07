@@ -4,7 +4,10 @@ export const login = async (credentials) => {
   try {
     const res = await axiosInstance.post('/login', credentials);
 
-    console.log("🧪 Respuesta completa del backend:", res);
+    // Si el usuario tiene 2FA habilitado, retornamos la respuesta con el tempToken
+    if (res?.data?.status === '2fa_required') {
+      return res.data;
+    }
 
     const token = res?.data?.token;
     if (!token) {

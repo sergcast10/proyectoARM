@@ -30,10 +30,14 @@ const clienteSchema = Joi.object({
     'string.empty': 'El correo es obligatorio'
   }),
 
-  telefono: Joi.string().trim().pattern(/^\d{10}$/).required()
+  telefono: Joi.alternatives().try(
+    Joi.string().trim().pattern(/^\d{10}$/),
+    Joi.number().integer().min(1000000000).max(9999999999)
+  ).required()
     .messages({
       'string.pattern.base': 'El teléfono debe tener 10 dígitos',
-      'string.empty': 'El teléfono es obligatorio'
+      'string.empty': 'El teléfono es obligatorio',
+      'any.required': 'El teléfono es obligatorio'
     }),
 
   calle: Joi.string().trim().min(1).required()
@@ -43,8 +47,11 @@ const clienteSchema = Joi.object({
   ciudad: Joi.string().trim().allow('', null),
   pais: Joi.string().trim().allow('', null),
   estado: Joi.string().trim().allow('', null),
-  codigoPostal: Joi.string().trim().min(5).required()
-    .messages({ 'string.empty': 'El código postal es obligatorio' }),
+  codigoPostal: Joi.alternatives().try(
+    Joi.string().trim().min(4),
+    Joi.number().integer()
+  ).required()
+    .messages({ 'string.empty': 'El código postal es obligatorio', 'any.required': 'El código postal es obligatorio' }),
 
   tipoPago: Joi.string().valid('Efectivo', 'Transferencia', 'Tarjeta', 'Otro').required()
     .messages({

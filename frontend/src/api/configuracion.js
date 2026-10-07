@@ -17,3 +17,6 @@ export const actualizarConfiguracion = (datos) => {
     headers: { 'Content-Type': 'multipart/form-data' }
   });
 };
+
+export const obtenerConfiguracionTunel = () => axiosInstance.get('/configuracion/tunel');
+export const actualizarConfiguracionTunel = (datos) => axiosInstance.post('/configuracion/tunel', datos);

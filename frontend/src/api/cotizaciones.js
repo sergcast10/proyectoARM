@@ -19,3 +19,9 @@ export const vistaPreviaPDF = (id) => axiosInstance.get(`/cotizaciones/vistaprev
 
 export const descargarPDF = (id) => axiosInstance.get(`/cotizaciones/${id}/pdf`, { responseType: 'blob' });
 export const descargarExcel = (id) => axiosInstance.get(`/cotizaciones/${id}/excel`, { responseType: 'blob' });
+export const enviarCotizacionPorCorreo = (id, data = {}) => axiosInstance.post(`/cotizaciones/${id}/enviar-correo`, data);
+export const enviarCotizacionWhatsApp = (id, data = {}) => axiosInstance.post(`/cotizaciones/${id}/enviar-whatsapp`, data);
+export const cambiarValidacionCotizacion = (id, validada = true) => axiosInstance.patch(`/cotizaciones/${id}/validar`, { validada });
+export const obtenerAuditoriaCotizacion = (id) => axiosInstance.get(`/cotizaciones/${id}/auditoria`);
+export const cancelarCotizacion = (id, motivo) => axiosInstance.post(`/cotizaciones/${id}/cancelar`, { motivo });
+export const obtenerResumenAuditoria = () => axiosInstance.get(`/cotizaciones/auditoria/resumen`);

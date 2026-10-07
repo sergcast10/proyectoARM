@@ -41,17 +41,24 @@ if (!envLoaded) {
 
 // ✅ Valores por defecto a prueba de fallos para producción si no se inyectan variables
 process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://mongo:27017/dashboardDB';
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'clave_secreta_pro_backend';
 process.env.FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5200';
 
-// Validación de variables críticas (Solo advierte en lugar de romper la ejecución para facilitar pruebas rápidas)
+if (!process.env.JWT_SECRET) {
+  if (nodeEnv === 'production') {
+    throw new Error('❌ ERROR FATAL: La variable de entorno JWT_SECRET es obligatoria en producción.');
+  } else {
+    console.error('❌ ADVERTENCIA DE SEGURIDAD: JWT_SECRET no está definida en el entorno.');
+  }
+}
+
+// Validación de variables críticas
 const REQUIRED_ENV = ['MONGO_URI', 'JWT_SECRET', 'FRONTEND_URL'];
 const missingEnv = REQUIRED_ENV.filter(env => !process.env[env]);
 
 if (missingEnv.length > 0) {
-  console.warn('\n⚠️ ADVERTENCIA: Faltan variables de entorno críticas (Continuando de todos modos para pruebas):');
+  console.warn('\n⚠️ ADVERTENCIA: Faltan variables de entorno críticas:');
   missingEnv.forEach(env => console.warn(`   - ${env}`));
-  console.warn(`\nPor favor, revisa tu configuración de entorno (archivo .env.${nodeEnv} o las variables inyectadas al sistema/Docker) si experimentas fallos.\n`);
+  console.warn(`\nPor favor, revisa tu archivo .env o las variables inyectadas al contenedor.\n`);
 }
 
 // Exportar configuración centralizada

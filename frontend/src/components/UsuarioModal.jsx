@@ -1,18 +1,23 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import Swal from 'sweetalert2';
-import { actualizarUsuario, crearUsuario, eliminarUsuario } from '@/api/usuarios';
-import { UIClasses } from '../../src/styles/UIClasses';
+import { toast } from 'react-toastify';
+import { ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { listaClientes } from '@/api/clientes';
+import { listarMedicos } from '@/api/medicos';
+import { listaPacientes } from '@/api/paciente';
 import { usuarioSchema } from '@/validators/UsuarioValidator';
-import ModalGeneral from '@/functions/ModalGeneral';
-import ModalSeleccionado from '@/functions/ModalSeleccionado';
+import { UI } from '@/components/ui/UI';
+import { useCreateUser, useUpdateUser, useDeleteUser } from '@/hooks/useUserMutations';
+import { useApiError } from '@/hooks/useApiError';
 
 export default function UsuarioModal({ isOpen, onClose, usuario, modoEliminar = false }) {
   const {
     register,
     watch,
     handleSubmit,
+    setValue,
     reset,
     formState: { errors, isSubmitting }
   } = useForm({
@@ -22,49 +27,59 @@ export default function UsuarioModal({ isOpen, onClose, usuario, modoEliminar = 
       apellido: '',
       nickname: '',
       email: '',
+      telefono: '',
       password: '',
       repetirPassword: '',
       rol: 'cliente',
+      referenciaId: '',
       activo: true
     }
   });
 
-  const capturarUsuario = async (data) => {
-    const usuarioData = { ...data, activo: Boolean(data.activo) };
-    try {
-      if (usuario && usuario._id) {
-        await actualizarUsuario(usuario._id, usuarioData);
-        Swal.fire({ icon: 'success', title: 'Usuario actualizado', text: 'La operación se completó correctamente', timer: 2000, showConfirmButton: false });
-        onClose();
-      } else {
-        await crearUsuario(usuarioData);
-        Swal.fire({ icon: 'success', title: 'Usuario registrado', text: 'La operación se completó correctamente', timer: 2000, showConfirmButton: false });
-        onClose();
+  const createUserMutation = useCreateUser();
+  const updateUserMutation = useUpdateUser();
+  const deleteUserMutation = useDeleteUser();
+
+  const [clientes, setClientes] = useState([]);
+  const [medicos, setMedicos] = useState([]);
+  const [pacientes, setPacientes] = useState([]);
+
+  // Estados de expansión de acordeones UI.ModalSeleccionado
+  const [mostrarDatos, setMostrarDatos] = useState(true);
+  const [mostrarSeguridad, setMostrarSeguridad] = useState(true);
+  const [mostrarRol, setMostrarRol] = useState(true);
+
+  const rolSeleccionado = watch('rol');
+
+  // Cargar catálogos de vinculación (Clientes, Médicos, Pacientes)
+  useEffect(() => {
+    async function cargarCatalogos() {
+      if (!isOpen) return;
+      try {
+        const [resClientes, resMedicos, resPacientes] = await Promise.allSettled([
+          listaClientes(),
+          listarMedicos(),
+          listaPacientes()
+        ]);
+
+        if (resClientes.status === 'fulfilled') {
+          setClientes(resClientes.value?.data || []);
+        }
+        if (resMedicos.status === 'fulfilled') {
+          setMedicos(resMedicos.value?.data || []);
+        }
+        if (resPacientes.status === 'fulfilled') {
+          setPacientes(resPacientes.value?.data || []);
+        }
+      } catch (err) {
+        console.warn('Error cargando catálogos:', err);
       }
-    } catch (error) {
-      Swal.fire({ icon: 'error', title: 'Error al guardar', text: error.response?.data || 'Ocurrió un problema inesperado' });
     }
-  };
 
-  const eliminarUsuarioBoton = async () => {
-    const confirmar = await Swal.fire({
-      title: '¿Eliminar usuario?',
-      text: 'Esta acción no se puede deshacer',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'Sí, eliminar',
-      cancelButtonText: 'Cancelar'
-    });
-    if (!confirmar.isConfirmed) return;
-    try {
-      await eliminarUsuario(usuario._id);
-      Swal.fire('Eliminado', 'Usuario eliminado correctamente', 'success');
-      onClose();
-    } catch (error) {
-      Swal.fire({ icon: 'error', title: 'Error al eliminar', text: error.response?.data || 'Ocurrió un problema inesperado' });
-    }
-  };
+    cargarCatalogos();
+  }, [isOpen]);
 
+  // Inicializar formulario al abrir
   useEffect(() => {
     if (isOpen) {
       if (usuario) {
@@ -73,57 +88,237 @@ export default function UsuarioModal({ isOpen, onClose, usuario, modoEliminar = 
           apellido: usuario.apellido || '',
           nickname: usuario.nickname || '',
           email: usuario.email || '',
+          telefono: usuario.telefono || '',
           rol: usuario.rol || 'cliente',
+          referenciaId: usuario.referenciaId || '',
           password: '',
           repetirPassword: '',
-          activo: usuario.activo ?? true
+          activo: usuario.activo !== false
         });
       } else {
-        reset();
+        reset({
+          nombre: '',
+          apellido: '',
+          nickname: '',
+          email: '',
+          telefono: '',
+          password: '',
+          repetirPassword: '',
+          rol: 'cliente',
+          referenciaId: '',
+          activo: true
+        });
       }
     }
   }, [isOpen, usuario, reset]);
 
+  const capturarUsuario = (data) => {
+    const usuarioData = { ...data, activo: Boolean(data.activo) };
+    
+    if (!usuarioData.password || usuarioData.password.trim() === '') {
+      delete usuarioData.password;
+      delete usuarioData.repetirPassword;
+    }
+    if (!usuarioData.referenciaId) {
+      usuarioData.referenciaId = null;
+    }
+
+    if (usuario && usuario._id) {
+      updateUserMutation.mutate({ id: usuario._id, data: usuarioData }, {
+        onSuccess: () => {
+          toast.success('Usuario actualizado correctamente');
+          onClose();
+        },
+        onError: (err) => {
+          toast.error(err.response?.data?.error || 'Error al actualizar usuario');
+        }
+      });
+    } else {
+      createUserMutation.mutate(usuarioData, {
+        onSuccess: () => {
+          toast.success('Usuario registrado exitosamente');
+          onClose();
+        },
+        onError: (err) => {
+          toast.error(err.response?.data?.error || 'Error al registrar usuario');
+        }
+      });
+    }
+  };
+
+  const eliminarUsuarioBoton = () => {
+    Swal.fire({
+      title: '¿Estás seguro?',
+      text: "Esta acción no se puede deshacer",
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar'
+    }).then((result) => {
+      if (result.isConfirmed) {
+        deleteUserMutation.mutate(usuario._id, {
+          onSuccess: () => {
+            toast.success('Usuario eliminado correctamente');
+            onClose();
+          },
+          onError: (err) => {
+            toast.error(err.response?.data?.error || 'Error al eliminar usuario');
+          }
+        });
+      }
+    });
+  };
+
+  // Opciones de selects dinámicos para referenciaId
+  const opcionesReferencia = useMemo(() => {
+    if (rolSeleccionado === 'cliente') {
+      return clientes.map(c => ({
+        id: c._id,
+        nombre: `${c.nombreCliente || c.razonSocial || 'Cliente'} ${c.rfc ? `(${c.rfc})` : ''}`
+      }));
+    }
+    if (rolSeleccionado === 'medico') {
+      return medicos.map(m => ({
+        id: m._id,
+        nombre: `Dr. ${m.nombre || ''} ${m.especialidad ? `(${m.especialidad})` : ''} ${m.cedula ? `- Ced: ${m.cedula}` : ''}`.trim()
+      }));
+    }
+    if (rolSeleccionado === 'paciente') {
+      return pacientes.map(p => ({
+        id: p._id,
+        nombre: `${p.nombre || ''} ${p.apellidoPaterno || ''} ${p.apellidoMaterno || ''} ${p.curp ? `(${p.curp})` : ''}`.trim()
+      }));
+    }
+    return [];
+  }, [rolSeleccionado, clientes, medicos, pacientes]);
+
+  const camposRol = useMemo(() => {
+    const necesitaReferencia = ['cliente', 'medico', 'paciente'].includes(rolSeleccionado);
+    return necesitaReferencia 
+      ? ['rol', 'referenciaId', 'activo'] 
+      : ['rol', 'activo'];
+  }, [rolSeleccionado]);
+
+  const labelReferencia = useMemo(() => {
+    if (rolSeleccionado === 'cliente') return 'Empresa / Cliente Asociado';
+    if (rolSeleccionado === 'medico') return 'Médico / Especialista Asociado';
+    if (rolSeleccionado === 'paciente') return 'Paciente / Expediente Asociado';
+    return 'Entidad Vinculada';
+  }, [rolSeleccionado]);
+
   if (!isOpen) return null;
 
   return (
-    <ModalGeneral
-      titulo={modoEliminar ? 'Eliminar Usuario' : usuario ? 'Editar Usuario' : 'Registrar Usuario'}
+    <UI.ModalGeneral
+      titulo={modoEliminar ? 'Eliminar Usuario' : usuario ? 'Editar Usuario' : 'Registrar Nuevo Usuario'}
+      subtitulo={usuario ? `Modificando credenciales y permisos de @${usuario.nickname}` : 'Crea una nueva cuenta de acceso para el sistema'}
       mostrar={isOpen}
       onClose={onClose}
       useForm={true}
       formId="formUsuario"
       onSubmit={handleSubmit(capturarUsuario)}
+      maxWidth="max-w-4xl"
       footer={
-        <div className={UIClasses.modals.footer}>
-          <button type="button" onClick={onClose} className={UIClasses.buttons.secondary}>
+        <div className="flex items-center justify-end gap-3 w-full">
+          <UI.Btn type="button" onClick={onClose} variant="secondary">
             Cancelar
-          </button>
+          </UI.Btn>
           {modoEliminar ? (
-            <button type="button" onClick={eliminarUsuarioBoton} className={UIClasses.buttons.danger}>
+            <UI.Btn type="button" onClick={eliminarUsuarioBoton} variant="danger">
               Confirmar Eliminación
-            </button>
+            </UI.Btn>
           ) : (
-            <button type="submit" form="formUsuario" className={UIClasses.buttons.primary} disabled={isSubmitting}>
+            <UI.Btn type="submit" form="formUsuario" variant="primary" disabled={isSubmitting}>
+              <ShieldCheckIcon className="w-4 h-4 mr-1" />
               {isSubmitting ? 'Guardando...' : usuario ? 'Actualizar Usuario' : 'Registrar Usuario'}
-            </button>
+            </UI.Btn>
           )}
         </div>
       }
     >
-      <ModalSeleccionado
-        titulo="Datos del Usuario"
-        mostrar={true}
-        setMostrar={() => {}}
-        campos={['nombre', 'apellido', 'nickname', 'email', 'password', 'repetirPassword', 'rol', 'activo']}
-        register={register}
-        errors={errors}
-        watch={watch}
-        selects={{ rol: ['cliente', 'admin'] }}
-        tiposCampo={{ password: 'password', repetirPassword: 'password', email: 'email', rol: 'select', activo: 'checkbox' }}
-      />
-    </ModalGeneral>
+      <div className="space-y-4 pb-16">
+        {/* SECCIÓN 1: DATOS PERSONALES */}
+        <UI.ModalSeleccionado
+          titulo="1. Datos del Usuario"
+          mostrar={mostrarDatos}
+          setMostrar={setMostrarDatos}
+          campos={['nombre', 'apellido', 'email', 'telefono']}
+          register={register}
+          errors={errors}
+          watch={watch}
+          setValue={setValue}
+          labels={{
+            nombre: 'Nombre(s)',
+            apellido: 'Apellido',
+            email: 'Correo Electrónico',
+            telefono: 'Teléfono Móvil (WhatsApp / 2FA)'
+          }}
+          placeholders={{
+            nombre: 'Ej. Juan Carlos',
+            apellido: 'Ej. García López',
+            email: 'usuario@saludplus.com.mx',
+            telefono: 'Ej. 8671234567 (para códigos 2FA)'
+          }}
+        />
+
+        {/* SECCIÓN 2: CREDENCIALES DE ACCESO */}
+        <UI.ModalSeleccionado
+          titulo="2. Credenciales de Seguridad"
+          mostrar={mostrarSeguridad}
+          setMostrar={setMostrarSeguridad}
+          campos={['nickname', 'password', 'repetirPassword']}
+          register={register}
+          errors={errors}
+          watch={watch}
+          setValue={setValue}
+          tiposCampo={{
+            password: 'password',
+            repetirPassword: 'password'
+          }}
+          labels={{
+            nickname: 'Usuario / Nickname',
+            password: usuario ? 'Nueva Contraseña (Opcional)' : 'Contraseña *',
+            repetirPassword: usuario ? 'Repetir Nueva Contraseña' : 'Repetir Contraseña *'
+          }}
+          placeholders={{
+            nickname: 'ej. dr_garcia',
+            password: usuario ? '•••••••• (Dejar en blanco para conservar)' : 'Mínimo 6 caracteres',
+            repetirPassword: '••••••••'
+          }}
+        />
+
+        {/* SECCIÓN 3: ROL Y VINCULACIÓN INSTITUCIONAL */}
+        <UI.ModalSeleccionado
+          titulo="3. Rol y Vinculación Institucional"
+          mostrar={mostrarRol}
+          setMostrar={setMostrarRol}
+          campos={camposRol}
+          register={register}
+          errors={errors}
+          watch={watch}
+          setValue={setValue}
+          tiposCampo={{
+            rol: 'select',
+            referenciaId: 'select',
+            activo: 'checkbox'
+          }}
+          labels={{
+            rol: 'Rol en la Plataforma',
+            referenciaId: labelReferencia,
+            activo: 'Cuenta de Usuario Activa'
+          }}
+          selects={{
+            rol: [
+              { id: 'cliente', nombre: '🏢 Cliente / Empresa (Portal Corporativo)' },
+              { id: 'admin', nombre: '👑 Administrador (Acceso total)' },
+              { id: 'medico', nombre: '🩺 Médico / Especialista' },
+              { id: 'contador', nombre: '💼 Contador / Facturación' },
+              { id: 'paciente', nombre: '👤 Paciente (Portal de Resultados)' }
+            ],
+            referenciaId: opcionesReferencia
+          }}
+        />
+      </div>
+    </UI.ModalGeneral>
   );
 }
-
-

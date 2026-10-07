@@ -5,13 +5,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
 import Swal from 'sweetalert2';
-import { ModalShell } from './ui/ModalShell';
-import { FormSection } from './shared/FormSection';
 import { SATValidator } from '../utils/SATValidator';
 import { UIClasses } from '../styles/UIClasses';
 import { UI } from '@/components/ui/UI';
 
-export default function ClienteModal({ isOpen, onClose, cliente }) {
+export default function ClienteModal({ isOpen, onClose, cliente, onGuardadoExitoso }) {
   const methods = useForm({
     resolver: zodResolver(clienteSchema),
     defaultValues: {
@@ -63,9 +61,20 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
   const tipoPagoSeleccionado = watch('tipoPago');
   const mostrarCamposCuenta = ['Transferencia', 'Tarjeta'].includes(tipoPagoSeleccionado);
 
+  // 📂 Estados de apertura / cierre para cada sección del modal
+  const [mostrarInfoPersonal, setMostrarInfoPersonal] = useState(true);
+  const [mostrarDomicilio, setMostrarDomicilio] = useState(true);
+  const [mostrarDatosFiscales, setMostrarDatosFiscales] = useState(true);
+  const [mostrarConfigPago, setMostrarConfigPago] = useState(true);
+
   // Cargar/Resetear datos del cliente
   useEffect(() => {
     if (isOpen) {
+      setMostrarInfoPersonal(true);
+      setMostrarDomicilio(true);
+      setMostrarDatosFiscales(true);
+      setMostrarConfigPago(true);
+
       if (cliente) {
         reset({ ...cliente });
         setCuentasCliente(cliente.cuentasBancarias || []);
@@ -107,12 +116,18 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
   const onFormSubmit = async (data) => {
     const payload = { ...data, cuentasBancarias: cuentasCliente };
     try {
+      let guardado = null;
       if (cliente?._id) {
-        await actualizarCliente(cliente._id, payload);
+        const res = await actualizarCliente(cliente._id, payload);
+        guardado = res?.data || { _id: cliente._id, ...payload };
         Swal.fire('¡Actualizado!', 'Cliente actualizado correctamente', 'success');
       } else {
-        await crearCliente(payload);
+        const res = await crearCliente(payload);
+        guardado = res?.data;
         Swal.fire('¡Registrado!', 'Cliente creado correctamente', 'success');
+      }
+      if (onGuardadoExitoso && guardado) {
+        onGuardadoExitoso(guardado);
       }
       onClose();
     } catch (error) {
@@ -137,17 +152,16 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
   );
 
   return (
-    <ModalShell
-      isOpen={isOpen}
+    <UI.ModalGeneral
+      mostrar={isOpen}
       onClose={onClose}
-      title={cliente ? 'Editar Cliente' : 'Nuevo Cliente'}
-      subtitle="Ficha técnica de contacto y facturación"
-      icon={UserIcon}
+      titulo={cliente ? 'Editar Cliente' : 'Nuevo Cliente'}
+      tamano="5xl"
       footer={modalFooter}
     >
       <FormProvider {...methods}>
-        <form id="formCliente" onSubmit={handleSubmit(onFormSubmit)} className="space-y-8">
-          <FormSection 
+        <form id="formCliente" onSubmit={handleSubmit(onFormSubmit)} className="space-y-6">
+          <UI.ModalSeleccionado 
             titulo="1. Información Personal" 
             campos={['nombre', 'email', 'telefono']}
             labels={{
@@ -155,15 +169,27 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
               email: "Correos electrónicos",
               telefono: "Teléfono de contacto"
             }}
+            register={methods.register}
+            errors={methods.formState.errors}
+            watch={watch}
+            setValue={setValue}
+            mostrar={mostrarInfoPersonal}
+            setMostrar={setMostrarInfoPersonal}
           />
 
-          <FormSection 
+          <UI.ModalSeleccionado 
             titulo="2. Domicilio Fiscal" 
             campos={['calle', 'colonia', 'ciudad', 'estado', 'codigoPostal', 'pais']}
             labels={{ codigoPostal: "C.P.", ciudad: "Ciudad / Delegación" }}
+            register={methods.register}
+            errors={methods.formState.errors}
+            watch={watch}
+            setValue={setValue}
+            mostrar={mostrarDomicilio}
+            setMostrar={setMostrarDomicilio}
           />
 
-          <FormSection 
+          <UI.ModalSeleccionado 
             titulo="3. Datos Fiscales (SAT)" 
             campos={['rfc', 'cfdi', 'regimenFiscal', 'metodoEnvio']}
             tiposCampo={{ rfc: 'text', cfdi: 'select', regimenFiscal: 'select', metodoEnvio: 'select' }}
@@ -176,13 +202,25 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
                 { id: 'logistica', nombre: 'Logística Terrestre' }
               ]
             }}
+            register={methods.register}
+            errors={methods.formState.errors}
+            watch={watch}
+            setValue={setValue}
+            mostrar={mostrarDatosFiscales}
+            setMostrar={setMostrarDatosFiscales}
           />
 
-          <FormSection 
+          <UI.ModalSeleccionado 
             titulo="4. Configuración de Pago" 
             campos={['tipoPago', 'activo']}
             tiposCampo={{ tipoPago: 'select', activo: 'checkbox' }}
             selects={{ tipoPago: ['Efectivo', 'Transferencia', 'Tarjeta', 'Crédito'] }}
+            register={methods.register}
+            errors={methods.formState.errors}
+            watch={watch}
+            setValue={setValue}
+            mostrar={mostrarConfigPago}
+            setMostrar={setMostrarConfigPago}
           />
 
           {mostrarCamposCuenta && (
@@ -190,20 +228,21 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
               animation="slide"
               className={UIClasses.forms.section}
             >
-              <div className="flex items-center gap-3 text-indigo-600 font-black uppercase text-[10px] tracking-[0.2em]">
+              <div className="flex items-center gap-3 text-indigo-600 font-black uppercase text-[10px] tracking-[0.2em] mb-4">
                 <CreditCardIcon className="w-5 h-5" />
                 Gestión de Cuentas Bancarias
               </div>
               
-              <div className={UIClasses.forms.grid}>
-                <FormSection 
-                  titulo="" 
-                  initOpen={true}
-                  campos={['tempCuentaTipo', 'tempCuentaBanco', 'tempCuentaNumero']}
-                  tiposCampo={{ tempCuentaTipo: 'select' }}
-                  selects={{ tempCuentaTipo: ['Cuenta', 'Tarjeta Débito', 'Tarjeta Crédito'] }}
-                />
-              </div>
+              <UI.ModalSeleccionado 
+                titulo="Datos de Cuenta / Tarjeta" 
+                campos={['tempCuentaTipo', 'tempCuentaBanco', 'tempCuentaNumero']}
+                tiposCampo={{ tempCuentaTipo: 'select' }}
+                selects={{ tempCuentaTipo: ['Cuenta', 'Tarjeta Débito', 'Tarjeta Crédito'] }}
+                register={methods.register}
+                errors={methods.formState.errors}
+                watch={watch}
+                setValue={setValue}
+              />
 
               <div className="flex justify-end">
                 <UI.Btn 
@@ -244,6 +283,6 @@ export default function ClienteModal({ isOpen, onClose, cliente }) {
           )}
         </form>
       </FormProvider>
-    </ModalShell>
+    </UI.ModalGeneral>
   );
 }

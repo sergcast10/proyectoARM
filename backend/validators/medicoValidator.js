@@ -18,8 +18,8 @@ const medicoValidator = Joi.object({
     'string.empty': 'La especialidad es obligatoria',
     'any.required': 'La especialidad es obligatoria'
   }),
-  cedulaProfesional: Joi.string().trim().allow('', null),
-  telefono: Joi.string().trim().allow('', null),
+  cedulaProfesional: Joi.alternatives().try(Joi.string().trim(), Joi.number()).allow('', null),
+  telefono: Joi.alternatives().try(Joi.string().trim(), Joi.number()).allow('', null),
   email: Joi.string().trim().lowercase().email().allow('', null).messages({
     'string.email': 'Debe ingresar un email válido'
   }),
@@ -28,7 +28,10 @@ const medicoValidator = Joi.object({
   numeroExterior: Joi.string().trim().allow('', null),
   numeroInterior: Joi.string().trim().allow('', null),
   colonia: Joi.string().trim().allow('', null),
-  codigoPostal: Joi.string().trim().pattern(/^\d{5}$/).allow('', null).messages({
+  codigoPostal: Joi.alternatives().try(
+    Joi.string().trim().pattern(/^\d{5}$/),
+    Joi.number().integer()
+  ).allow('', null).messages({
     'string.pattern.base': 'El código postal debe tener 5 dígitos'
   }),
   claveEntidadFederativa: Joi.string().trim().allow('', null),

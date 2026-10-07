@@ -2,15 +2,25 @@
   "name": "dashboard",
   "version": "1.0.0",
   "scripts": {
-    "dev": "concurrently \"npm run dev --prefix frontend\" \"npm run dev --prefix backend\"",
-    "prod": "concurrently \"npm run build --prefix frontend\" \"npm run start --prefix backend\"",
+    "dev": "cross-env NODE_OPTIONS=--max-http-header-size=65536 concurrently \"npm run dev --prefix frontend\" \"npm run dev --prefix backend\"",
+    "dev:tunnel": "cross-env NODE_OPTIONS=--max-http-header-size=65536 concurrently -k \"npm run dev --prefix frontend\" \"npm run dev --prefix backend\" \"node scripts/iniciar_tunel.js\"",
+    "tunnel": "node scripts/iniciar_tunel.js",
+    "prod": "cross-env NODE_OPTIONS=--max-http-header-size=65536 concurrently \"npm run build --prefix frontend\" \"npm run start --prefix backend\"",
+    "postinstall": "node scripts/crearAccesoKiosco.js",
+    "crear-kiosco": "node scripts/crearAccesoKiosco.js",
     "check-updates": "pnpm outdated -r",
-    "update-libs": "pnpm update -r"
+    "update-libs": "pnpm update -r",
+    "grabar": "node grabar_tutorial.js",
+    "actualizar:dist": "npm run build --prefix frontend && node scripts/sync_distribucion.js --con-docker"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "playwright": "^1.63.0",
+    "puppeteer-screen-recorder": "^3.0.6"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.102.8",
+    "@tanstack/react-query-devtools": "^5.102.8",
     "argon2": "^0.44.0",
     "uuid": "^11.1.1"
   }

@@ -43,4 +43,7 @@ const ProcesoMaquinaSchema = new mongoose.Schema({
   timestamps: true
 });
 
+const tenantPlugin = require('../utils/tenantPlugin');
+ProcesoMaquinaSchema.plugin(tenantPlugin);
+
 module.exports = mongoose.model('ProcesoMaquina', ProcesoMaquinaSchema);

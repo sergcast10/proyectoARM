@@ -1,20 +1,29 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { toast } from 'react-toastify';
+import {
+  ArrowUpTrayIcon,
+  CheckIcon,
+  DocumentDuplicateIcon,
+  DocumentMagnifyingGlassIcon,
+  DocumentTextIcon,
+  SparklesIcon,
+  ArrowPathIcon,
+  BeakerIcon
+} from '@heroicons/react/24/outline';
 import axiosInstance from '@/api/axiosInstance';
 import { importarHL7 } from '@/api/resultados';
-import ModalGeneral from '@/functions/ModalGeneral';
-import { ArrowUpTrayIcon, CheckIcon, DocumentDuplicateIcon, DocumentMagnifyingGlassIcon, DocumentTextIcon, SparklesIcon } from '@heroicons/react/24/outline';
-import { useEffect, useRef, useState } from 'react';
-import { toast } from 'react-toastify';
-import { UIClasses } from '../../../src/styles/UIClasses';
+import { listaPacientes } from '@/api/paciente';
 import { UI } from '@/components/ui/UI';
+import { UIClasses } from '@/styles/UIClasses';
 
 export default function ExtractionModal({ isOpen, onClose, onExtractionComplete }) {
   const [text, setText] = useState('');
   const [extracting, setExtracting] = useState(false);
   const [preview, setPreview] = useState(null);
-  
+
   // Modos: 'texto' | 'plantilla' | 'hl7'
   const [activeMode, setActiveMode] = useState('texto');
-  
+
   // Estado para plantillas
   const [pacientes, setPacientes] = useState([]);
   const [selectedPaciente, setSelectedPaciente] = useState('');
@@ -43,32 +52,124 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
 
   const cargarPacientes = async () => {
     try {
-      const response = await axiosInstance.get('/resultados/portafolio/resumen');
-      setPacientes(response.data);
+      const [resPortafolio, resCat] = await Promise.allSettled([
+        axiosInstance.get('/resultados/portafolio/resumen'),
+        listaPacientes('', '')
+      ]);
+
+      const portafolioData = resPortafolio.status === 'fulfilled' ? (resPortafolio.value.data || []) : [];
+      const catDataRaw = resCat.status === 'fulfilled' ? (resCat.value.data?.data || resCat.value.data || []) : [];
+
+      const setNombres = new Set();
+      const listaCombinada = [];
+
+      // 1. Cargar catálogo maestro de pacientes
+      if (Array.isArray(catDataRaw)) {
+        catDataRaw.forEach(p => {
+          let nombreCompleto = '';
+          if (typeof p === 'string') {
+            nombreCompleto = p;
+          } else if (p) {
+            nombreCompleto = p.nombre ? `${p.nombre} ${p.apellido || ''}`.trim() : (p.paciente || '');
+          }
+          nombreCompleto = nombreCompleto.replace(/\s+undefined$/i, '').trim();
+          if (nombreCompleto && !setNombres.has(nombreCompleto.toLowerCase())) {
+            setNombres.add(nombreCompleto.toLowerCase());
+            listaCombinada.push({ paciente: nombreCompleto });
+          }
+        });
+      }
+
+      // 2. Cargar pacientes del portafolio
+      if (Array.isArray(portafolioData)) {
+        portafolioData.forEach(p => {
+          const pName = (p.paciente || p.nombre || '').replace(/\s+undefined$/i, '').trim();
+          if (pName && !setNombres.has(pName.toLowerCase())) {
+            setNombres.add(pName.toLowerCase());
+            listaCombinada.push({ paciente: pName });
+          }
+        });
+      }
+
+      setPacientes(listaCombinada);
     } catch (error) {
-      toast.error('Error al cargar pacientes del portafolio');
+      console.error('Error al cargar lista de pacientes:', error);
+      toast.error('Error al cargar lista de pacientes');
     }
   };
 
   const cargarHistorial = async (pacienteNombre) => {
     try {
-      const response = await axiosInstance.get(`/resultados/historial/${encodeURIComponent(pacienteNombre)}`);
-      setHistorial(response.data);
-      // Seleccionar automáticamente el reporte más reciente si existe
-      if (response.data.length > 0) {
-        handleSelectTemplate(response.data[0]);
-      } else {
-        setSelectedTemplate(null);
+      let previos = [];
+      if (pacienteNombre) {
+        try {
+          const response = await axiosInstance.get(`/resultados/historial/${encodeURIComponent(pacienteNombre)}`);
+          previos = response.data || [];
+        } catch (err) {
+          console.warn('Sin historial previo para:', pacienteNombre);
+        }
+      }
+
+      const plantillasEstandar = [
+        {
+          _id: 'std_bh',
+          folioOrden: 'PLANTILLA-BH',
+          titulo: '📋 Biometría Hemática Completa (7 Parámetros)',
+          resultados: [
+            { codigoPrueba: 'RBC', nombrePrueba: 'Eritrocitos', unidades: 'mill/µL', rangoReferencia: '4.5 - 5.9' },
+            { codigoPrueba: 'HGB', nombrePrueba: 'Hemoglobina', unidades: 'g/dL', rangoReferencia: '13.0 - 17.5' },
+            { codigoPrueba: 'HCT', nombrePrueba: 'Hematocrito', unidades: '%', rangoReferencia: '40.0 - 50.0' },
+            { codigoPrueba: 'VCM', nombrePrueba: 'Volumen Corpuscular Medio (VCM)', unidades: 'fL', rangoReferencia: '80.0 - 96.0' },
+            { codigoPrueba: 'HCM', nombrePrueba: 'Hemoglobina Corpuscular Media (HCM)', unidades: 'pg', rangoReferencia: '27.0 - 33.0' },
+            { codigoPrueba: 'PLT', nombrePrueba: 'Plaquetas', unidades: '/µL', rangoReferencia: '150,000 - 450,000' },
+            { codigoPrueba: 'WBC', nombrePrueba: 'Leucocitos', unidades: '/µL', rangoReferencia: '4,500 - 11,000' }
+          ]
+        },
+        {
+          _id: 'std_qs',
+          folioOrden: 'PLANTILLA-QS',
+          titulo: '🧪 Química Sanguínea (6 Elementos)',
+          resultados: [
+            { codigoPrueba: 'GLU', nombrePrueba: 'Glucosa', unidades: 'mg/dL', rangoReferencia: '70 - 110' },
+            { codigoPrueba: 'UREA', nombrePrueba: 'Urea', unidades: 'mg/dL', rangoReferencia: '10 - 50' },
+            { codigoPrueba: 'CREA', nombrePrueba: 'Creatinina', unidades: 'mg/dL', rangoReferencia: '0.70 - 1.30' },
+            { codigoPrueba: 'AURIC', nombrePrueba: 'Ácido Úrico', unidades: 'mg/dL', rangoReferencia: '3.5 - 7.2' },
+            { codigoPrueba: 'COL', nombrePrueba: 'Colesterol Total', unidades: 'mg/dL', rangoReferencia: '120 - 200' },
+            { codigoPrueba: 'TRIG', nombrePrueba: 'Triglicéridos', unidades: 'mg/dL', rangoReferencia: '35 - 150' }
+          ]
+        },
+        {
+          _id: 'std_hep',
+          folioOrden: 'PLANTILLA-HEP',
+          titulo: '🔬 Perfil Hepático Completo',
+          resultados: [
+            { codigoPrueba: 'TGO', nombrePrueba: 'TGO (AST)', unidades: 'U/L', rangoReferencia: '10 - 40' },
+            { codigoPrueba: 'TGP', nombrePrueba: 'TGP (ALT)', unidades: 'U/L', rangoReferencia: '10 - 40' },
+            { codigoPrueba: 'BT', nombrePrueba: 'Bilirrubina Total', unidades: 'mg/dL', rangoReferencia: '0.2 - 1.2' },
+            { codigoPrueba: 'ALB', nombrePrueba: 'Albúmina', unidades: 'g/dL', rangoReferencia: '3.5 - 5.0' }
+          ]
+        }
+      ];
+
+      const prevFormateados = previos.map(h => ({
+        ...h,
+        titulo: `📅 Historial (${new Date(h.fecha || h.createdAt).toLocaleDateString('es-MX')}) - ${h.folioOrden || 'Sin Folio'}`
+      }));
+
+      const combinados = [...plantillasEstandar, ...prevFormateados];
+      setHistorial(combinados);
+
+      if (combinados.length > 0) {
+        handleSelectTemplate(combinados[0]);
       }
     } catch (error) {
-      toast.error('Error al cargar el historial del paciente');
+      console.error('Error al cargar plantillas:', error);
+      toast.error('Error al cargar plantillas de laboratorio');
     }
   };
 
   const handleSelectTemplate = (template) => {
     setSelectedTemplate(template);
-    
-    // Inicializar los valores en vacío para cada parámetro del template
     const initialValues = {};
     if (template.resultados) {
       template.resultados.forEach((res, index) => {
@@ -79,10 +180,10 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
   };
 
   const handleTemplateValueChange = (index, value) => {
-    setTemplateValues({
-      ...templateValues,
+    setTemplateValues(prev => ({
+      ...prev,
       [index]: value
-    });
+    }));
   };
 
   const handleExtract = async () => {
@@ -116,17 +217,13 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
   const handleConfirmTemplate = () => {
     if (!selectedTemplate) return;
 
-    // Convertir el template llenado al formato de `preview`
     const newResults = selectedTemplate.resultados.map((res, index) => {
       const val = templateValues[index];
-      // Si el usuario no llenó el valor, se omite o se manda el parámetro sin valor. 
-      // Aquí decidimos enviarlo con el valor que haya escrito, incluso si es vacío, para que mantenga la estructura.
-      // O podemos filtrarlo si solo queremos enviar los llenos. Lo enviaremos tal cual.
       return {
         ...res,
         valor: val || ''
       };
-    }).filter(res => res.valor !== ''); // Filtrar los que dejó vacíos para no guardar basura
+    }).filter(res => res.valor !== '');
 
     if (newResults.length === 0) {
       toast.warning('No has ingresado ningún valor');
@@ -136,8 +233,8 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
     if (onExtractionComplete) {
       onExtractionComplete(newResults);
     }
-    onClose();
     resetState();
+    onClose();
   };
 
   const resetState = () => {
@@ -163,9 +260,6 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
       const hl7Content = e.target.result;
       try {
         const response = await importarHL7(hl7Content);
-        // Assuming importarHL7 returns { data: { message, resultados } } or similar structure
-        // Let's standardise the preview to array of objects
-        
         let extractedResults = [];
         if (response.data && response.data.resultados) {
           extractedResults = response.data.resultados;
@@ -178,293 +272,303 @@ export default function ExtractionModal({ isOpen, onClose, onExtractionComplete 
         if (extractedResults.length === 0) {
           toast.warning('El archivo HL7 no contiene resultados o no se pudo interpretar');
         } else {
-          toast.success(`Se detectaron ${extractedResults.length} parámetros`);
+          toast.success(`Se extrajeron ${extractedResults.length} parámetros del archivo HL7`);
         }
       } catch (error) {
-        console.error('Error importando HL7:', error);
+        console.error('Error al procesar HL7:', error);
         toast.error('Error al procesar el archivo HL7');
-        setSelectedFileName('');
       } finally {
         setExtracting(false);
       }
     };
-    reader.onerror = () => {
-      toast.error('Error al leer el archivo');
-      setExtracting(false);
-      setSelectedFileName('');
-    };
     reader.readAsText(file);
   };
 
+  // Footer dinámico usando UI.Btn
+  const modalFooter = (
+    <UI.Flex justify="between" items="center" className="w-full">
+      <UI.Btn 
+        type="button" 
+        onClick={() => {
+          resetState();
+          onClose();
+        }}
+        variant="secondary"
+      >
+        Cancelar
+      </UI.Btn>
+      
+      {activeMode === 'plantilla' ? (
+        <UI.Btn 
+          type="button"
+          disabled={!selectedTemplate}
+          onClick={handleConfirmTemplate}
+          variant="primary"
+          icon={CheckIcon}
+        >
+          Guardar Nuevos Valores
+        </UI.Btn>
+      ) : !preview ? (
+        <UI.Btn 
+          disabled={activeMode !== 'texto' || !text.trim() || extracting}
+          onClick={activeMode === 'texto' ? handleExtract : undefined}
+          variant="primary"
+          icon={DocumentMagnifyingGlassIcon}
+        >
+          {extracting ? 'Analizando...' : 'Analizar Texto'}
+        </UI.Btn>
+      ) : (
+        <UI.Btn 
+          onClick={handleConfirm}
+          variant="success"
+          icon={CheckIcon}
+        >
+          Confirmar y Cargar al Reporte
+        </UI.Btn>
+      )}
+    </UI.Flex>
+  );
+
   return (
-    <ModalGeneral
-      titulo="✨ Captura Rápida de Laboratorio"
+    <UI.ModalGeneral
+      titulo="✨ Extracción Inteligente de Parámetros de Laboratorio"
       mostrar={isOpen}
       onClose={() => {
         resetState();
         onClose();
       }}
+      tamano="6xl"
+      footer={modalFooter}
     >
-      <div className="space-y-6 py-2">
-        {/* Toggle Mode */}
+      <UI.Stack gap={6}>
+        
+        {/* Selector de Modo de Extracción */}
         {!preview && (
-          <div className="flex bg-slate-100 p-1 rounded-xl">
-            <button
-              className={`flex-1 py-2 text-[10px] uppercase tracking-wider font-bold rounded-lg transition-all ${activeMode === 'texto' ? 'bg-white shadow-sm text-indigo-700' : 'text-slate-500 hover:text-slate-700'}`}
-              onClick={() => setActiveMode('texto')}
-            >
-              Extraer de Texto
-            </button>
-            <button
-              className={`flex-1 py-2 text-[10px] uppercase tracking-wider font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${activeMode === 'plantilla' ? 'bg-white shadow-sm text-indigo-700' : 'text-slate-500 hover:text-slate-700'}`}
-              onClick={() => setActiveMode('plantilla')}
-            >
-              <DocumentDuplicateIcon className="w-4 h-4 hidden sm:block" />
-              Plantilla
-            </button>
-            <button
-              className={`flex-1 py-2 text-[10px] uppercase tracking-wider font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${activeMode === 'hl7' ? 'bg-white shadow-sm text-emerald-700' : 'text-slate-500 hover:text-slate-700'}`}
-              onClick={() => setActiveMode('hl7')}
-            >
-              <DocumentTextIcon className="w-4 h-4 hidden sm:block" />
-              Subir HL7
-            </button>
-          </div>
+          <UI.Box variant="bordered" className="!p-2 bg-slate-50/70">
+            <UI.Flex gap={2} className="flex-wrap">
+              <UI.Btn
+                variant={activeMode === 'texto' ? 'primary' : 'secondary'}
+                size="sm"
+                icon={DocumentMagnifyingGlassIcon}
+                onClick={() => setActiveMode('texto')}
+              >
+                Extraer de Texto
+              </UI.Btn>
+              <UI.Btn
+                variant={activeMode === 'plantilla' ? 'primary' : 'secondary'}
+                size="sm"
+                icon={DocumentDuplicateIcon}
+                onClick={() => setActiveMode('plantilla')}
+              >
+                Plantilla Clínica
+              </UI.Btn>
+              <UI.Btn
+                variant={activeMode === 'hl7' ? 'primary' : 'secondary'}
+                size="sm"
+                icon={DocumentTextIcon}
+                onClick={() => setActiveMode('hl7')}
+              >
+                Subir Archivo HL7
+              </UI.Btn>
+            </UI.Flex>
+          </UI.Box>
         )}
 
-        {/* --- MODO TEXTO LIBRE --- */}
+        {/* --- 📝 MODO TEXTO LIBRE --- */}
         {!preview && activeMode === 'texto' && (
-          <div className="space-y-4">
-             <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-2xl flex items-start gap-3">
-                <SparklesIcon className="w-6 h-6 text-indigo-500 mt-1 flex-shrink-0" />
-                <p className="text-xs text-indigo-700 font-medium leading-relaxed">
-                   Pega aquí el texto bruto de la máquina o de los resultados. El motor buscará automáticamente 
-                   parámetros de <strong>Biometría Hemática</strong> (Eritrocitos, Hb, Hct, etc.) y extraerá sus valores.
-                </p>
-             </div>
+          <UI.Stack gap={4}>
+            <UI.Box variant="info" className="!p-4 bg-indigo-50/60 border-indigo-100">
+              <UI.Flex items="start" gap={3}>
+                <SparklesIcon className="w-6 h-6 text-indigo-600 mt-0.5 flex-shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <p className="text-xs text-indigo-950 leading-relaxed font-medium">
+                    Pega aquí el texto bruto de la máquina o de los resultados. El motor buscará automáticamente 
+                    parámetros de <strong>Biometría Hemática, Química Sanguínea o Perfil Hepático</strong> y extraerá sus valores.
+                  </p>
+                  <UI.Btn
+                    variant="secondary"
+                    size="sm"
+                    icon={SparklesIcon}
+                    onClick={() => setText("Eritrocitos: 5.20 mill/µL\nHemoglobina: 14.5 g/dL\nHematocrito: 43.5 %\nLeucocitos: 8,200 /µL\nPlaquetas: 250,000 /µL")}
+                  >
+                    Cargar Ejemplo de Prueba
+                  </UI.Btn>
+                </div>
+              </UI.Flex>
+            </UI.Box>
 
-            <textarea
-              className="w-full h-48 p-4 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all text-sm font-mono placeholder:text-slate-300"
-              placeholder="Ej: Eritrocitos: 5.2 mill/µL, Hemoglobina 14.5 g/dL..."
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </div>
+            <div className="space-y-2">
+              <UI.Label variant="small">Texto de Resultados del Equipo</UI.Label>
+              <textarea
+                className={UIClasses.forms.textarea + " min-h-[180px] font-mono text-xs"}
+                placeholder="Ej: Eritrocitos: 5.2 mill/µL, Hemoglobina 14.5 g/dL, Hematocrito 43.5%..."
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+          </UI.Stack>
         )}
 
-        {/* --- MODO PLANTILLA (PORTAFOLIO) --- */}
+        {/* --- 📋 MODO PLANTILLA (PORTAFOLIO) --- */}
         {!preview && activeMode === 'plantilla' && (
-          <div className="space-y-4 min-h-[50vh]">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Paciente</label>
-                <select 
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
-                  value={selectedPaciente}
-                  onChange={(e) => setSelectedPaciente(e.target.value)}
-                >
-                  <option value="">-- Seleccionar Paciente --</option>
-                  {pacientes.map(p => (
-                    <option key={p.paciente || Math.random()} value={p.paciente}>{p.paciente}</option>
-                  ))}
-                </select>
-              </div>
+          <UI.Stack gap={4}>
+            <UI.Grid cols={1} md={2} gap={4}>
+              <UI.Select
+                label="Paciente"
+                placeholder="-- Seleccionar Paciente --"
+                value={selectedPaciente}
+                onChange={(val) => setSelectedPaciente(val)}
+                options={[
+                  { value: "", label: "-- Seleccionar Paciente --" },
+                  ...pacientes.map(p => {
+                    const name = (typeof p === 'string' ? p : p.paciente || p.nombre || '').replace(/\s+undefined$/i, '').trim();
+                    return { value: name, label: name };
+                  })
+                ]}
+              />
 
               {selectedPaciente && (
-                <div className="space-y-1">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Plantilla Base (Estudio Previos)</label>
-                  <select 
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
-                    value={selectedTemplate ? selectedTemplate._id : ''}
-                    onChange={(e) => {
-                      const t = historial.find(h => h._id === e.target.value);
-                      if (t) handleSelectTemplate(t);
-                    }}
-                  >
-                    {historial.map(h => (
-                      <option key={h._id} value={h._id}>
-                        {new Date(h.createdAt).toLocaleDateString()} - {h.folioOrden} ({h.resultados?.length || 0} parámetros)
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <UI.Select
+                  label="Plantilla Base / Historial"
+                  placeholder="-- Seleccionar Plantilla --"
+                  value={selectedTemplate ? selectedTemplate._id : ''}
+                  onChange={(val) => {
+                    const t = historial.find(h => h._id === val);
+                    if (t) handleSelectTemplate(t);
+                  }}
+                  options={[
+                    { value: "", label: "-- Seleccionar Plantilla --" },
+                    ...historial.map(h => ({
+                      value: h._id,
+                      label: h.titulo || `${new Date(h.fecha || h.createdAt || Date.now()).toLocaleDateString('es-MX')} - ${h.folioOrden || 'Sin Folio'}`
+                    }))
+                  ]}
+                />
               )}
-            </div>
+            </UI.Grid>
 
             {selectedTemplate && (
-              <div className="bg-white border text-left border-slate-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="bg-indigo-50 p-3 border-b border-indigo-100 flex justify-between items-center">
-                  <span className="text-xs font-bold text-indigo-800">Cargando plantilla de {selectedTemplate.resultados?.length || 0} parámetros</span>
-                  <span className="text-[10px] font-bold text-indigo-500 font-mono">Folio Ref: {selectedTemplate.folioOrden}</span>
-                </div>
-                <div className="max-h-[35vh] overflow-y-auto p-4 space-y-3 custom-scrollbar">
+              <UI.Box variant="bordered" className="!p-0 overflow-hidden">
+                <UI.Flex justify="between" items="center" className="bg-slate-900 text-white p-3.5">
+                  <UI.Flex items="center" gap={2}>
+                    <BeakerIcon className="w-5 h-5 text-indigo-400" />
+                    <span className="text-xs font-black uppercase tracking-wider">
+                      Plantilla: {selectedTemplate.resultados?.length || 0} Parámetros
+                    </span>
+                  </UI.Flex>
+                  <UI.Badge variant="mono" text={`Folio: ${selectedTemplate.folioOrden || 'PLANTILLA'}`} />
+                </UI.Flex>
+
+                <div className="max-h-[40vh] overflow-y-auto p-4 divide-y divide-slate-100">
                   {selectedTemplate.resultados?.map((res, index) => (
-                    <div key={index} className="flex items-center justify-between gap-4 p-2 hover:bg-slate-50 rounded-lg transition-colors border border-transparent hover:border-slate-100">
+                    <UI.Flex key={index} justify="between" items="center" gap={4} className="py-3 hover:bg-slate-50/80 px-2 rounded-xl transition-colors">
                       <div className="flex-1 flex flex-col">
-                        <span className="text-[10px] font-black text-indigo-600 uppercase tracking-tighter">{res.codigoPrueba || 'N/A'}</span>
-                        <span className="text-sm font-bold text-slate-700">{res.nombrePrueba || 'Parámetro Innombrado'}</span>
-                        <span className="text-[10px] text-slate-400">Ref: {res.rangosReferencia || res.rangoReferencia || '-'} {res.unidades}</span>
+                        <span className="text-[10px] font-black text-indigo-600 uppercase tracking-tight">{res.codigoPrueba || 'N/A'}</span>
+                        <span className="text-sm font-bold text-slate-800">{res.nombrePrueba || 'Parámetro Innombrado'}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">Ref: {res.rangosReferencia || res.rangoReferencia || '-'} {res.unidades}</span>
                       </div>
-                      <div className="w-32 flex flex-col items-end gap-1">
-                        <div className="flex items-center gap-2">
-                          <input 
-                            type="text" 
-                            className="w-24 p-2 text-right font-mono font-black border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none placeholder:text-slate-300"
-                            placeholder={res.valor || "0.0"}
-                            value={templateValues[index] !== undefined ? templateValues[index] : ''}
-                            onChange={(e) => handleTemplateValueChange(index, e.target.value)}
-                          />
-                          <span className="text-xs font-bold text-slate-400 w-8">{res.unidades || ''}</span>
-                        </div>
-                      </div>
-                    </div>
+                      <UI.Flex items="center" gap={2}>
+                        <input
+                          type="text"
+                          className={UIClasses.forms.input + " !py-1.5 !px-3 text-right font-mono font-black text-xs w-28"}
+                          placeholder={res.valor || "0.0"}
+                          value={templateValues[index] !== undefined ? templateValues[index] : ''}
+                          onChange={(e) => handleTemplateValueChange(index, e.target.value)}
+                        />
+                        <span className="text-xs font-bold text-slate-400 w-12 text-left">{res.unidades || ''}</span>
+                      </UI.Flex>
+                    </UI.Flex>
                   ))}
                 </div>
-              </div>
+              </UI.Box>
             )}
-          </div>
+          </UI.Stack>
         )}
 
-        {/* --- MODO HL7 --- */}
+        {/* --- 📄 MODO HL7 --- */}
         {!preview && activeMode === 'hl7' && (
-          <div className="space-y-4">
-             <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-2xl flex items-start gap-3">
-                <DocumentTextIcon className="w-6 h-6 text-emerald-500 mt-1 flex-shrink-0" />
-                <p className="text-xs text-emerald-700 font-medium leading-relaxed">
-                   Selecciona o arrastra el archivo <strong>.hl7</strong> o <strong>.txt</strong> generado directamente por los equipos automatizados del laboratorio para importar la totalidad de los datos estructurados.
+          <UI.Stack gap={4}>
+            <UI.Box variant="info" className="!p-4 bg-emerald-50 border-emerald-100">
+              <UI.Flex items="start" gap={3}>
+                <DocumentTextIcon className="w-6 h-6 text-emerald-600 mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-emerald-900 font-medium leading-relaxed">
+                  Selecciona o arrastra el archivo <strong>.hl7</strong> o <strong>.txt</strong> generado directamente por los equipos automatizados del laboratorio para importar la totalidad de los datos estructurados.
                 </p>
-             </div>
+              </UI.Flex>
+            </UI.Box>
 
-             <div className="border-2 border-dashed border-emerald-200 rounded-3xl p-10 flex flex-col items-center justify-center bg-white hover:bg-emerald-50 hover:border-emerald-400 transition-all cursor-pointer group"
-                onClick={() => fileInputRef.current && fileInputRef.current.click()}
-             >
-                <input 
-                  type="file" 
-                  ref={fileInputRef} 
-                  className="hidden" 
-                  accept=".hl7,.txt,.xml" 
-                  onChange={handleHL7Upload}
-                />
-                
-                {extracting ? (
-                  <div className="flex flex-col items-center space-y-4">
-                    <div className="w-12 h-12 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin"></div>
-                    <p className="text-sm font-bold text-emerald-700 uppercase tracking-widest">Leyendo formato...</p>
+            <UI.Box
+              variant="dashed"
+              className="p-10 flex flex-col items-center justify-center bg-white hover:bg-emerald-50/50 hover:border-emerald-400 transition-all cursor-pointer group text-center"
+              onClick={() => fileInputRef.current && fileInputRef.current.click()}
+            >
+              <input 
+                type="file" 
+                ref={fileInputRef} 
+                className="hidden" 
+                accept=".hl7,.txt,.xml" 
+                onChange={handleHL7Upload}
+              />
+              
+              {extracting ? (
+                <UI.LoadingState text="Decodificando trama HL7..." />
+              ) : (
+                <>
+                  <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                    <ArrowUpTrayIcon className="w-8 h-8" />
                   </div>
-                ) : (
-                  <>
-                    <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                      <ArrowUpTrayIcon className="w-8 h-8" />
-                    </div>
-                    <p className="font-black text-slate-700 text-lg mb-1 uppercase tracking-tighter">Buscar Archivo HL7</p>
-                    <p className="text-xs text-slate-400 font-medium">{selectedFileName || 'Haz clic para explorar los archivos de tu computadora'}</p>
-                  </>
-                )}
-             </div>
-           </div>
+                  <h4 className="font-black text-slate-800 text-base mb-1 uppercase tracking-tight">Buscar Archivo HL7</h4>
+                  <p className="text-xs text-slate-400 font-medium">{selectedFileName || 'Haz clic para explorar los archivos de tu computadora'}</p>
+                </>
+              )}
+            </UI.Box>
+          </UI.Stack>
         )}
-        {/* Preview Phase (only for free text and hl7) */}
+
+        {/* --- 🔍 VISTA PREVIA DE RESULTADOS DETECTADOS --- */}
         {preview && activeMode !== 'plantilla' && (
-          <UI.AnimatedBox 
-            animation="slide"
-            className="space-y-4"
-          >
-            <div className="flex items-center justify-between mb-2">
-                <h4 className={UIClasses.text.popupHeader}>
-                    Resultados Detectados ({preview.length})
+          <UI.AnimatedBox animation="slide" className="space-y-4">
+            <UI.Flex justify="between" items="center" className="px-1">
+              <UI.Flex items="center" gap={2}>
+                <SparklesIcon className="w-5 h-5 text-indigo-600" />
+                <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                  Resultados Detectados ({preview.length} parámetros)
                 </h4>
-                <button 
-                  type="button"
-                    onClick={() => setPreview(null)}
-                    className="text-[10px] font-bold text-indigo-600 hover:underline"
-                >
-                    Volver a pegar texto
-                </button>
-            </div>
+              </UI.Flex>
+              <UI.Btn 
+                variant="secondary" 
+                size="sm"
+                icon={ArrowPathIcon}
+                onClick={() => setPreview(null)}
+              >
+                Volver a capturar
+              </UI.Btn>
+            </UI.Flex>
             
-            <div className="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto pr-2 custom-scrollbar text-left">
+            <UI.Box variant="bordered" className="!p-3 max-h-80 overflow-y-auto space-y-2">
               {preview.map((res, idx) => (
-                <div key={idx} className="bg-white border border-slate-200 p-3 rounded-xl flex items-center justify-between shadow-sm">
+                <UI.Flex key={idx} justify="between" items="center" className="bg-white border border-slate-100 p-3 rounded-2xl shadow-sm hover:border-indigo-100">
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-black text-indigo-600 uppercase tracking-tighter">{res.codigoPrueba}</span>
-                    <span className={UIClasses.text.formTitle}>{res.nombrePrueba}</span>
+                    <span className="text-[10px] font-black text-indigo-600 uppercase tracking-tight">{res.codigoPrueba}</span>
+                    <span className="text-xs font-bold text-slate-800">{res.nombrePrueba}</span>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <UI.Flex items="center" gap={4}>
                     <div className="flex flex-col items-end">
-                      <span className="text-sm font-black text-slate-900">{res.valor}</span>
-                      <span className={UIClasses.text.infoText}>{res.unidades}</span>
+                      <span className="text-sm font-black text-slate-900 font-mono">{res.valor}</span>
+                      <span className="text-[10px] font-bold text-slate-400">{res.unidades}</span>
                     </div>
-                    <div className="bg-slate-50 px-2 py-1 rounded-md border border-slate-100 flex flex-col items-center">
-                        <span className="text-[8px] text-slate-400 font-black uppercase">Ref</span>
-                        <span className="text-[10px] font-bold text-slate-600">{res.rangosReferencia || res.rangoReferencia}</span>
-                    </div>
-                  </div>
-                </div>
+                    <UI.Badge 
+                      variant="gray"
+                      text={`Ref: ${res.rangosReferencia || res.rangoReferencia || 'N/A'}`}
+                    />
+                  </UI.Flex>
+                </UI.Flex>
               ))}
-            </div>
+            </UI.Box>
           </UI.AnimatedBox>
         )}
 
-        {/* Footer */}
-        <div className="flex gap-3 justify-end pt-5 border-t border-slate-50">
-          <button 
-            type="button" 
-            onClick={() => {
-              resetState();
-              onClose();
-            }}
-            className={UIClasses.buttons.secondary}
-          >
-            Cancelar
-          </button>
-          
-          {activeMode === 'plantilla' ? (
-            <button 
-              type="button"
-              disabled={!selectedTemplate}
-              onClick={handleConfirmTemplate}
-              className={`px-8 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 shadow-lg transition-all ${
-                !selectedTemplate ? 'bg-slate-100 text-slate-400' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200'
-              }`}
-            >
-              <CheckIcon className="w-4 h-4" />
-              Guardar Nuevos Valores
-            </button>
-          ) : !preview ? (
-            <button 
-              disabled={activeMode !== 'texto' || !text.trim() || extracting}
-              onClick={activeMode === 'texto' ? handleExtract : undefined}
-              className={`
-                px-8 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg transition-all flex items-center gap-2
-                ${activeMode !== 'texto' || !text.trim() || extracting ? 'bg-slate-100 text-slate-400 hidden' : 'bg-indigo-600 text-white hover:bg-indigo-700'}
-              `}
-            >
-              {extracting ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  Analizando...
-                </>
-              ) : (
-                <>
-                  <DocumentMagnifyingGlassIcon className="w-4 h-4" />
-                  Analizar Texto
-                </>
-              )}
-            </button>
-          ) : (
-            <button 
-              onClick={handleConfirm}
-              className="px-8 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-100 flex items-center gap-2"
-            >
-              <CheckIcon className="w-4 h-4" />
-              Confirmar y Cargar
-            </button>
-          )}
-        </div>
-      </div>
-    </ModalGeneral>
+      </UI.Stack>
+    </UI.ModalGeneral>
   );
 }
-
-
-

@@ -68,6 +68,7 @@ export const facturaValidator = z.object({
   }, { message: 'Debe ser un correo válido o varios separados por coma' }),
   corresponsal: z.string().optional(),
   CodigoPostal: z.string().trim().min(5, 'El CP debe tener 5 dígitos'),
+  cotizacionId: z.string().nullable().optional(),
 
   pdf: z.any().optional(),
   excel: z.any().optional()

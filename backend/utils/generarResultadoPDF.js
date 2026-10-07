@@ -106,49 +106,65 @@ exports.generarResultadoPDF = async (resultado) => {
 
       if (resultado.resultados && resultado.resultados.length > 0) {
         resultado.resultados.forEach((res, i) => {
+          // Si este elemento no cabe en la página, crear nueva página ANTES de imprimirlo
+          if (doc.y > 630) {
+            doc.addPage();
+            // Re-dibujar cabecera en la nueva página
+            doc.rect(40, 40, 530, 25).fill(colors.primary);
+            doc.fillColor(colors.white).fontSize(8).font('Helvetica-Bold');
+            doc.text('CÓDIGO', 45, 48, { width: 60 });
+            doc.text('PARÁMETRO / ANÁLISIS', 110, 48, { width: 220 });
+            doc.text('RESULTADO', 340, 48, { width: 80, align: 'center' });
+            doc.text('UNIDADES', 430, 48, { width: 60, align: 'center' });
+            doc.text('REF. NORMAL', 500, 48, { width: 60, align: 'center' });
+            doc.y = 75;
+            doc.fillColor(colors.text);
+          }
+
           const y = doc.y;
           
           // Fondo cebra
           if (i % 2 === 0) {
-            doc.rect(40, y - 2, 530, 18).fill('#f1f5f9').stroke();
+            doc.rect(40, y - 2, 530, 18).fill('#f1f5f9');
             doc.fillColor(colors.text);
           }
 
           doc.lineWidth(0.1).strokeColor(colors.border).moveTo(40, y + 16).lineTo(570, y + 16).stroke();
 
-          doc.font('Helvetica-Bold').text(res.codigoPrueba || '---', 45, y);
-          doc.font('Helvetica').text(res.nombrePrueba || '---', 110, y, { width: 220 });
-          doc.font('Helvetica-Bold').text(res.valor || '---', 340, y, { width: 80, align: 'center' });
+          doc.font('Helvetica-Bold').fontSize(8).text(res.codigoPrueba || '---', 45, y);
+          doc.font('Helvetica').fontSize(8).text(res.nombrePrueba || '---', 110, y, { width: 220 });
+          doc.font('Helvetica-Bold').fontSize(8).text(res.valor || '---', 340, y, { width: 80, align: 'center' });
           doc.font('Helvetica').fontSize(8).text(res.unidades || '---', 430, y, { width: 60, align: 'center' });
           doc.fontSize(8).text(res.rangosReferencia || '---', 500, y, { width: 60, align: 'center' });
           
-          doc.moveDown(1.5);
-          doc.fontSize(9);
-          
-          if (doc.y > 680) {
-            doc.addPage();
-            // Re-dibujar cabecera si hay nueva página
-            doc.rect(40, 40, 530, 25).fill(colors.primary);
-            doc.fillColor(colors.white).fontSize(8).font('Helvetica-Bold');
-            doc.text('CÓDIGO', 45, 48);
-            doc.text('PARÁMETRO / ANÁLISIS', 110, 48);
-            doc.text('RESULTADO', 340, 48, { width: 80, align: 'center' });
-            doc.text('UNIDADES', 430, 48, { width: 60, align: 'center' });
-            doc.text('REF. NORMAL', 500, 48, { width: 60, align: 'center' });
-            doc.moveDown(2);
-            doc.fillColor(colors.text);
-          }
+          doc.y = y + 18;
         });
       } else {
         doc.text('No hay resultados detallados disponibles.', 40, tableTop + 40, { align: 'center', width: 530 });
       }
 
       // --- 🏁 FIRMA Y PIE DE PÁGINA ---
-      const footerY = doc.page.height - 100;
-      doc.strokeColor(colors.border).lineWidth(0.5).moveTo(200, footerY).lineTo(400, footerY).stroke();
-      doc.fillColor(colors.secondary).fontSize(8).font('Helvetica').text('FIRMA RESPONSABLE / SELLO', 40, footerY + 5, { align: 'center', width: 530 });
+      // Si la tabla terminó demasiado abajo y no cabe la firma (~80pt), saltamos de página
+      if (doc.y > doc.page.height - 120) {
+        doc.addPage();
+      }
 
-      doc.fontSize(7).fillColor(colors.muted).text('Este documento es un reporte de resultados extraídos por el sistema LABSYS PRO.', 40, doc.page.height - 35, { align: 'center', width: 530 });
+      const footerY = doc.page.height - 95;
+      doc.strokeColor(colors.border).lineWidth(0.5).moveTo(200, footerY).lineTo(400, footerY).stroke();
+      doc.fillColor(colors.secondary).fontSize(8).font('Helvetica').text('FIRMA RESPONSABLE / SELLO', 40, footerY + 5, { align: 'center', width: 530, lineBreak: false });
+
+      // Numeración y pie de página institucional (en todas las páginas bufferizadas sin saltos extra)
+      const range = doc.bufferedPageRange();
+      for (let i = range.start; i < range.start + range.count; i++) {
+        doc.switchToPage(i);
+        doc.page.margins.bottom = 0; // Evita el salto accidental por margen inferior
+        doc.fontSize(6.5).fillColor(colors.muted).text(
+          `Página ${i + 1} de ${range.count}  •  Reporte emitido por HIS PRO. Su interpretación y validez clínica requiere la firma del profesional facultado.`,
+          40,
+          doc.page.height - 30,
+          { align: 'center', width: 530, lineBreak: false }
+        );
+      }
 
       doc.end();
     } catch (error) {

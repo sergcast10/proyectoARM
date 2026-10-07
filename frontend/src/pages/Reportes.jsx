@@ -3,22 +3,17 @@ import {
   DocumentCheckIcon, 
   DocumentTextIcon, 
   PencilSquareIcon,
-  ArrowDownTrayIcon,
-  TableCellsIcon,
-  MagnifyingGlassIcon
+  TableCellsIcon
 } from '@heroicons/react/24/outline';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
+import { motion as Motion } from 'framer-motion';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import axiosInstance from '@/api/axiosInstance';
 import { descargarExcel as descargarExcelCot, descargarPDF as descargarPDFCot, listarCotizaciones } from '@/api/cotizaciones';
 import { descargarExcel as descargarExcelFact, descargarPDF as descargarPDFFact, listaFacturas } from '@/api/facturas';
 import AdvancedFilter from '@/components/ui/AdvancedFilter';
-
-
-
-import { UIClasses } from '@/styles/UIClasses';import { UI } from '@/components/ui/UI';
-
+import { UIClasses } from '@/styles/UIClasses';
+import { UI } from '@/components/ui/UI';
 
 const tabs = [
   { id: 'facturas', name: 'Facturas', icon: DocumentTextIcon },
@@ -153,7 +148,7 @@ export default function Reportes() {
           />
         </div>
 
-        {/* Tabla Premuim */}
+        {/* Tabla Premium */}
         <UI.Table
           headers={["Referencia / Id", activeTab === 'laboratorio' ? "Análisis Clínico" : "Cliente / Paciente", "Fecha de Emisión", "Monto Total", "Acciones"]}
           loading={loading}
@@ -169,7 +164,7 @@ export default function Reportes() {
           }
         >
           {paginatedData.map((item, idx) => (
-            <UI.Row key={item?._id || idx} index={idx}>
+            <UI.Row key={item?._id ? `${item._id}-${idx}` : idx} index={idx}>
               <UI.Col>
                 <div className="flex flex-col">
                   <span className="font-mono text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-100 w-fit">
@@ -195,13 +190,13 @@ export default function Reportes() {
                   </span>
                 </div>
               </UI.Col>
-              <UI.Col>
-                <span className="text-sm font-black text-slate-900">
+              <UI.Col align="right">
+                <span className="text-sm font-black text-slate-900 font-mono">
                   ${(item.totalFactura || item.total || item.precio || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                 </span>
               </UI.Col>
-              <UI.Col className="text-right">
-                <div className="flex justify-end gap-3">
+              <UI.Col align="right">
+                <div className="flex justify-end items-center gap-2">
                   {activeTab !== 'laboratorio' ? (
                     <>
                       <Motion.button 
@@ -220,7 +215,7 @@ export default function Reportes() {
                         className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-600 hover:text-white transition-all border border-emerald-100"
                         title="Descargar Excel"
                       >
-                        <UI.ColsIcon className="w-5 h-5" />
+                        <TableCellsIcon className="w-5 h-5" />
                       </Motion.button>
                     </>
                   ) : (
@@ -235,6 +230,3 @@ export default function Reportes() {
     </UI.Shell>
   );
 }
-
-
-

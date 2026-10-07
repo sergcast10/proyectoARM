@@ -1,10 +1,29 @@
 const Joi = require('joi');
 
+const idMongoRegex = /^[0-9a-fA-F]{24}$/;
+
+// Validador flexible para IDs que tolera cadenas simples u objetos provenientes de Selects ({ _id, value, id })
+const mongoIdOrOption = Joi.custom((value, helpers) => {
+  if (value === null || value === '' || value === undefined) return value;
+  if (typeof value === 'object') {
+    const extracted = value._id || value.value || value.id;
+    if (extracted && idMongoRegex.test(String(extracted))) {
+      return String(extracted);
+    }
+  }
+  if (typeof value === 'string' && idMongoRegex.test(value)) {
+    return value;
+  }
+  return helpers.error('string.pattern.base');
+}, 'Mongo ID or Select Option');
+
 const crearCitaSchema = Joi.object({
-  paciente: Joi.string().regex(/^[0-9a-fA-F]{24}$/).allow('', null).messages({
+  paciente: mongoIdOrOption.allow('', null).messages({
     'string.pattern.base': 'El ID del paciente no es un formato válido de MongoDB'
   }),
-  medico: Joi.string().regex(/^[0-9a-fA-F]{24}$/).required().messages({
+  pacienteNombre: Joi.string().trim().allow('', null).max(200),
+  pacienteTelefono: Joi.string().trim().allow('', null).max(50),
+  medico: mongoIdOrOption.required().messages({
     'string.pattern.base': 'El ID del médico no es un formato válido de MongoDB',
     'any.required': 'El médico es obligatorio',
     'string.empty': 'El médico es obligatorio'
@@ -33,7 +52,16 @@ const cambiarEstadoCitaSchema = Joi.object({
   observaciones: Joi.string().trim().allow('').max(1000)
 }).unknown(true);
 
+const reprogramarCitaSchema = Joi.object({
+  fechaHora: Joi.date().required().messages({
+    'date.base': 'La nueva fecha y hora de la cita no es válida',
+    'any.required': 'La nueva fecha y hora de la cita es obligatoria'
+  }),
+  observaciones: Joi.string().trim().allow('').max(1000)
+}).unknown(true);
+
 module.exports = {
   crearCitaSchema,
-  cambiarEstadoCitaSchema
+  cambiarEstadoCitaSchema,
+  reprogramarCitaSchema
 };

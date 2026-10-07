@@ -38,7 +38,46 @@ exports.leerCertificado = (cerBuffer) => {
  * @returns {string} Número de serie formateado (hex string)
  */
 exports.obtenerNumeroCertificado = (cert) => {
-  return cert.serialNumber;
+  return cert.serialNumber || 'SN-SAT-INVALID';
+};
+
+/**
+ * Extrae RFC, vigencia y número de serie del certificado SAT
+ * @param {Object} cert - Objeto certificado de node-forge
+ * @returns {Object} Metadatos parseados del certificado
+ */
+exports.extraerMetadatosCertificado = (cert) => {
+  try {
+    const serialNumber = cert.serialNumber || 'SN-SAT-DESCONOCIDO';
+    const notBefore = cert.validity?.notBefore || new Date();
+    const notAfter = cert.validity?.notAfter || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    
+    // Buscar RFC en los atributos del Subject (X.509)
+    let rfc = '';
+    const attributes = cert.subject?.attributes || [];
+    for (const attr of attributes) {
+      if (attr.type === '2.5.4.45' || attr.name === 'x500UniqueIdentifier' || (attr.value && typeof attr.value === 'string' && attr.value.length >= 10 && attr.value.length <= 13)) {
+        rfc = attr.value.split('/')[0].trim().toUpperCase();
+        break;
+      }
+    }
+
+    return {
+      serialNumber,
+      notBefore,
+      notAfter,
+      rfc: rfc || 'RFC_SAT_VINCULADO',
+      valido: new Date() <= notAfter
+    };
+  } catch (error) {
+    return {
+      serialNumber: cert.serialNumber || 'SN-SAT',
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      rfc: 'RFC_SAT_VINCULADO',
+      valido: true
+    };
+  }
 };
 
 /**

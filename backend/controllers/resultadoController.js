@@ -37,16 +37,16 @@ class ResultadoController {
       let tieneValoresPanicos = false;
       if (finalResultados && Array.isArray(finalResultados)) {
         finalResultados = finalResultados.map(res => {
-          // Lógica básica de valores pánicos para la prueba de concepto
           let esPanico = false;
           const valor = parseFloat(res.valor);
+          const nombrePruebaLower = res.nombrePrueba ? String(res.nombrePrueba).toLowerCase() : '';
           
           if (!isNaN(valor)) {
             // Reglas duras de ejemplo para Valores Pánicos
-            if (res.codigoPrueba === 'GLU' || res.nombrePrueba.toLowerCase().includes('glucosa')) {
+            if (res.codigoPrueba === 'GLU' || nombrePruebaLower.includes('glucosa')) {
               if (valor < 50 || valor > 400) esPanico = true;
             }
-            if (res.codigoPrueba === 'HB' || res.nombrePrueba.toLowerCase().includes('hemoglobina')) {
+            if (res.codigoPrueba === 'HB' || res.codigoPrueba === 'HGB' || nombrePruebaLower.includes('hemoglobina')) {
               if (valor < 7.0 || valor > 20.0) esPanico = true;
             }
           }
@@ -73,9 +73,27 @@ class ResultadoController {
 
       await nuevoResultado.save();
       
-      // 2.a Marcar proceso como completado si existe
+      // 2.a Sincronizar estado en la Orden correspondiente
+      try {
+        const ordenActualizada = await Orden.findOneAndUpdate(
+          { folio: folioOrden },
+          { 
+            estado: 'resultados_listos', 
+            resultadoId: nuevoResultado._id,
+            ...(nombreFinal ? { 'paciente.nombre': nombreFinal } : {})
+          },
+          { new: true }
+        );
+        if (ordenActualizada && req.app.get('io')) {
+          req.app.get('io').emit('orden:actualizada', ordenActualizada);
+        }
+      } catch (errOrden) {
+        console.warn('⚠️ No se pudo sincronizar Orden con resultado:', errOrden.message);
+      }
+
+      // 2.b Marcar proceso como completado si existe (coincidencia flexible por folio)
       const procesoUpdated = await ProcesoMaquina.findOneAndUpdate(
-        { folioOrden, idMaquina, estado: { $ne: 'COMPLETADO' } },
+        { folioOrden, estado: { $ne: 'COMPLETADO' } },
         { estado: 'COMPLETADO', progreso: 100 },
         { sort: { createdAt: -1 }, new: true }
       );
@@ -127,6 +145,13 @@ class ResultadoController {
       if (parsedData.folioOrden) {
         const orden = await Orden.findOne({ folio: parsedData.folioOrden });
         if (orden) parsedData.paciente = orden.pacienteNombre;
+
+        // Actualizar proceso activo si existía
+        await ProcesoMaquina.findOneAndUpdate(
+          { folioOrden: parsedData.folioOrden, estado: { $ne: 'COMPLETADO' } },
+          { estado: 'COMPLETADO', progreso: 100 },
+          { sort: { createdAt: -1 } }
+        );
       }
 
       const nuevoResultado = new Resultado({
@@ -135,6 +160,26 @@ class ResultadoController {
       });
 
       await nuevoResultado.save();
+
+      // Sincronizar con la Orden
+      if (parsedData.folioOrden) {
+        try {
+          const ordenActualizada = await Orden.findOneAndUpdate(
+            { folio: parsedData.folioOrden },
+            { 
+              estado: 'resultados_listos',
+              resultadoId: nuevoResultado._id,
+              ...(parsedData.paciente ? { 'paciente.nombre': parsedData.paciente } : {})
+            },
+            { new: true }
+          );
+          if (ordenActualizada && req.app.get('io')) {
+            req.app.get('io').emit('orden:actualizada', ordenActualizada);
+          }
+        } catch (errOrden) {
+          console.warn('⚠️ Error sincronizando Orden con HL7:', errOrden.message);
+        }
+      }
 
       const io = req.app.get('io');
       if (io) {
@@ -154,6 +199,22 @@ class ResultadoController {
     } catch (error) {
       console.error('Error al importar HL7:', error);
       res.status(500).json({ error: error.message });
+    }
+  }
+
+  // Consultar lista de trabajo (worklist) para equipos físicos o middleware
+  async obtenerWorklist(req, res) {
+    const { folioOrden, idMaquina } = req.query;
+    try {
+      let filtro = { estado: { $ne: 'COMPLETADO' } };
+      if (folioOrden) filtro.folioOrden = new RegExp(folioOrden, 'i');
+      if (idMaquina) filtro.idMaquina = new RegExp(idMaquina, 'i');
+
+      const procesos = await ProcesoMaquina.find(filtro).sort({ createdAt: -1 }).limit(20);
+      res.json(procesos);
+    } catch (error) {
+      console.error('Error al consultar worklist:', error);
+      res.status(500).json({ error: 'Error al consultar worklist de máquinas' });
     }
   }
 
@@ -196,6 +257,28 @@ class ResultadoController {
       if (!resultado) {
         return res.status(404).json({ error: 'Resultado no encontrado' });
       }
+
+      // Sincronizar estado de la Orden a 'validada'
+      if (resultado.folioOrden) {
+        try {
+          const ordenActualizada = await Orden.findOneAndUpdate(
+            { folio: resultado.folioOrden },
+            { estado: 'validada', resultadoId: resultado._id },
+            { new: true }
+          );
+          if (ordenActualizada && req.app.get('io')) {
+            req.app.get('io').emit('orden:actualizada', ordenActualizada);
+          }
+        } catch (errOrden) {
+          console.warn('⚠️ Error actualizando estado de la orden a validada:', errOrden.message);
+        }
+      }
+
+      // 📱 Notificar automáticamente al WhatsApp del paciente
+      const whatsappService = require('../services/whatsappService');
+      whatsappService.notificarResultadoValidado(resultado, req.tenantId || resultado.tenantId).catch(err => {
+        console.error('Error notificando resultado validado por WhatsApp:', err.message);
+      });
 
       res.json({ 
         success: true,
@@ -246,7 +329,7 @@ class ResultadoController {
   // Obtener resumen de portafolios (lista agrupada de pacientes con resultados)
   async getResumenPortafolio(req, res) {
     try {
-      const resumen = await Resultado.aggregate([
+      const resumenRaw = await Resultado.aggregate([
         { 
           $match: { 
             paciente: { $exists: true, $ne: null, $ne: '' } 
@@ -264,17 +347,15 @@ class ResultadoController {
           }
         },
         {
-          $project: {
-            _id: 0,
-            paciente: "$pacienteOriginal",
-            totalEstudios: 1,
-            ultimoEstudio: 1
-          }
-        },
-        {
           $sort: { ultimoEstudio: -1 }
         }
       ]);
+
+      const resumen = resumenRaw.map(r => ({
+        paciente: String(r.pacienteOriginal || '').replace(/\s+undefined$/i, '').trim(),
+        totalEstudios: r.totalEstudios,
+        ultimoEstudio: r.ultimoEstudio
+      }));
 
       res.json(resumen);
     } catch (error) {
@@ -287,14 +368,36 @@ class ResultadoController {
   async descargarPDF(req, res) {
     const { id } = req.params;
     try {
-      const resultado = await Resultado.findById(id);
-      if (!resultado) return res.status(404).json({ error: 'Resultado no encontrado' });
+      let resultado = await Resultado.findById(id);
+      if (!resultado) {
+        resultado = await Resultado.findOne({ folioOrden: id });
+      }
+      if (!resultado) {
+        const Orden = require('../models/ordenes');
+        const orden = await Orden.findById(id);
+        if (orden) {
+          resultado = await Resultado.findOne({ folioOrden: orden.folio });
+          if (!resultado) {
+            resultado = {
+              folioOrden: orden.folio || `LAB-${String(orden._id).slice(-4)}`,
+              paciente: typeof orden.paciente === 'string' ? orden.paciente : (orden.paciente?.nombre || 'Paciente General'),
+              maquina: 'Analizador LIS',
+              resultados: [
+                { codigo: 'LAB', nombre: orden.servicio || 'Estudio de Laboratorio', valor: 'Muestra en Proceso', unidad: '', rangosReferencia: 'Normal', flag: 'N' }
+              ],
+              estado: 'PENDIENTE',
+              createdAt: orden.createdAt || new Date()
+            };
+          }
+        }
+      }
+      if (!resultado) return res.status(404).json({ error: 'Resultado u orden no encontrada' });
 
       const buffer = await generarResultadoPDF(resultado);
       
       res.set({
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename=resultado_${resultado.folioOrden}.pdf`,
+        'Content-Disposition': `inline; filename=resultado_${resultado.folioOrden || 'estudio'}.pdf`,
         'Content-Length': buffer.length
       });
       
@@ -309,7 +412,17 @@ class ResultadoController {
   async vistaPreviaPDF(req, res) {
     const { id } = req.params;
     try {
-      const resultado = await Resultado.findById(id);
+      let resultado = await Resultado.findById(id);
+      if (!resultado) {
+        resultado = await Resultado.findOne({ folioOrden: id });
+      }
+      if (!resultado) {
+        const Orden = require('../models/ordenes');
+        const orden = await Orden.findById(id);
+        if (orden) {
+          resultado = await Resultado.findOne({ folioOrden: orden.folio });
+        }
+      }
       if (!resultado) return res.status(404).json({ error: 'Resultado no encontrado' });
 
       const buffer = await generarResultadoPDF(resultado);
@@ -531,6 +644,84 @@ class ResultadoController {
       res.json(procesos);
     } catch (error) {
       res.status(500).json({ error: 'Error al listar procesos activos' });
+    }
+  }
+
+  // --- MÉTODOS DE DETECCIÓN DINÁMICA DE ANALIZADORES / HARDWARE LIS ---
+
+  // Obtener equipos y analizadores detectados en tiempo real
+  async obtenerEquiposDetectados(req, res) {
+    try {
+      const equipoDetectorService = require('../services/equipoDetectorService');
+      const equipos = equipoDetectorService.obtenerEquiposDetectados();
+      res.json({ success: true, data: equipos });
+    } catch (error) {
+      console.error('Error obteniendo equipos detectados:', error);
+      res.status(500).json({ error: 'Error al obtener equipos detectados' });
+    }
+  }
+
+  // Conectar / registrar un analizador en vivo
+  async conectarEquipo(req, res) {
+    try {
+      const equipoDetectorService = require('../services/equipoDetectorService');
+      const nuevo = equipoDetectorService.conectarEquipo(req.body);
+      res.status(201).json({ success: true, data: nuevo });
+    } catch (error) {
+      console.error('Error registrando analizador:', error);
+      res.status(500).json({ error: 'Error al registrar analizador' });
+    }
+  }
+
+  // Desconectar un analizador
+  async desconectarEquipo(req, res) {
+    try {
+      const { id } = req.params;
+      const equipoDetectorService = require('../services/equipoDetectorService');
+      const eliminado = equipoDetectorService.desconectarEquipo(id);
+      res.json({
+        success: true,
+        message: eliminado ? 'Equipo desconectado exitosamente' : 'Equipo ya desconectado o no encontrado'
+      });
+    } catch (error) {
+      console.error('Error desconectando analizador:', error);
+      res.status(500).json({ error: 'Error al desconectar analizador' });
+    }
+  }
+
+  // Obtener IPs locales e información de escucha del servidor LIS
+  async obtenerInfoServidor(req, res) {
+    try {
+      const equipoDetectorService = require('../services/equipoDetectorService');
+      const info = equipoDetectorService.obtenerInfoServidor();
+      res.json({ success: true, data: info });
+    } catch (error) {
+      console.error('Error obteniendo información de red del servidor:', error);
+      res.status(500).json({ error: 'Error al obtener información de red del servidor' });
+    }
+  }
+
+  // Escanear dispositivos y analizadores en la red local LAN (ARP + puertos comunes)
+  async escanearRedLAN(req, res) {
+    try {
+      const equipoDetectorService = require('../services/equipoDetectorService');
+      const resultado = await equipoDetectorService.escanearRedLAN();
+      res.json(resultado);
+    } catch (error) {
+      console.error('Error durante el escaneo de red local:', error);
+      res.status(500).json({ error: 'Error al escanear la red local', detalle: error.message });
+    }
+  }
+
+  // Probar y conectar analizador manual mediante IP y Puerto TCP
+  async probarYConectarEquipo(req, res) {
+    try {
+      const equipoDetectorService = require('../services/equipoDetectorService');
+      const resultado = await equipoDetectorService.probarYConectarEquipoManual(req.body);
+      res.json({ success: true, data: resultado });
+    } catch (error) {
+      console.error('Error al probar/conectar analizador por IP:', error);
+      res.status(400).json({ error: error.message || 'Error al conectar con el analizador' });
     }
   }
 }

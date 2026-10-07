@@ -44,4 +44,7 @@ const ResultadoSchema = new mongoose.Schema({
   timestamps: true
 });
 
+const tenantPlugin = require('../utils/tenantPlugin');
+ResultadoSchema.plugin(tenantPlugin);
+
 module.exports = mongoose.model('Resultado', ResultadoSchema);

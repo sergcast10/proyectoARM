@@ -20,13 +20,17 @@ exports.facturaValidator = Joi.object({
     Joi.object({
       id: Joi.any().optional(),
       servicio: Joi.string().required(),
+      paciente: Joi.string().trim().allow('', null).optional(),
       cantidad: Joi.number().min(1).required(),
       precioUnitario: Joi.number().min(0).required(),
       iva: Joi.number().default(16),
       total: Joi.number().required(),
       claveProdServ: Joi.string().required(),
       claveUnidad: Joi.string().required(),
-      objetoImp: Joi.string().required().valid('01', '02', '03', '04')
+      objetoImp: Joi.alternatives().try(
+        Joi.string().valid('01', '02', '03', '04'),
+        Joi.number().valid(1, 2, 3, 4)
+      ).required()
     })
   ).min(1).required().messages({
     'array.min': 'Debe agregar al menos un concepto a la factura'
@@ -36,13 +40,13 @@ exports.facturaValidator = Joi.object({
   ivaTotal: Joi.number().required(),
   totalFactura: Joi.number().required(),
 
-  regimenFiscal: Joi.string()
-    .valid('601', '603', '605', '606', '608', '609', '610', '611', '612', '614', '615', '616', '620', '621', '622', '623', '624', '625', '626')
-    .required()
-    .messages({
-      'any.only': 'El régimen fiscal seleccionado no es válido',
-      'string.empty': 'El régimen fiscal es obligatorio'
-    }),
+  regimenFiscal: Joi.alternatives().try(
+    Joi.string().valid('601', '603', '605', '606', '608', '609', '610', '611', '612', '614', '615', '616', '620', '621', '622', '623', '624', '625', '626'),
+    Joi.number().valid(601, 603, 605, 606, 608, 609, 610, 611, 612, 614, 615, 616, 620, 621, 622, 623, 624, 625, 626)
+  ).required().messages({
+    'any.only': 'El régimen fiscal seleccionado no es válido',
+    'any.required': 'El régimen fiscal es obligatorio'
+  }),
   
   usoCFDI: Joi.string().trim().required().min(1).messages({
     'string.empty': 'El Uso de CFDI es obligatorio'
@@ -73,8 +77,8 @@ exports.facturaValidator = Joi.object({
   TipoRelacion: Joi.string().allow('', null).optional(),
   cveConfirmacion: Joi.string().allow('', null).optional(),
   Tipo: Joi.string().required(),
-  Plazo_vencimiento: Joi.string().required(),
-  TipoCambio: Joi.string().required(),
+  Plazo_vencimiento: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
+  TipoCambio: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
   Nombre: Joi.string().required(),
   CFDI: Joi.string().allow('', null).optional(),
   CuentasBancarias: Joi.string().allow('', null).optional(),
@@ -95,10 +99,14 @@ exports.facturaValidator = Joi.object({
   }),
   corresponsal: Joi.string().allow('').optional(),
   
-  CodigoPostal: Joi.string().trim().required().min(5).messages({
+  CodigoPostal: Joi.alternatives().try(
+    Joi.string().trim().min(5),
+    Joi.number().integer()
+  ).required().messages({
     'string.empty': 'El Código Postal es obligatorio',
     'string.min': 'El Código Postal debe tener 5 dígitos'
   }),
+  cotizacionId: Joi.string().allow('', null).optional(),
 
   pdf: Joi.object({
     data: Joi.binary(),

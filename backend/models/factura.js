@@ -184,6 +184,7 @@ const facturaSchema = new mongoose.Schema({
     {
       id: String,
       servicio: { type: String, required: true },
+      paciente: { type: String, required: false, trim: true },
       cantidad: { type: Number, required: true, default: 1 },
       precioUnitario: { type: Number, required: true },
       iva: { type: Number, default: 16 },
@@ -293,8 +294,15 @@ facturaSchema.index({ timbrada: 1 });
 facturaSchema.path('numero').validate(async function (value) {
   if (!value) return true;
   const FacturaModel = mongoose.models.factura || this.constructor;
-  const factura = await FacturaModel.findOne({ numero: value });
+  const query = { numero: value };
+  if (this.tenantId) {
+    query.tenantId = this.tenantId;
+  }
+  const factura = await FacturaModel.findOne(query);
   return !factura || factura._id.equals(this._id);
-}, 'Este número de factura (Serie-Folio) ya existe');
+}, 'Este número de factura (Serie-Folio) ya existe en su clínica');
+
+const tenantPlugin = require('../utils/tenantPlugin');
+facturaSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('factura', facturaSchema);

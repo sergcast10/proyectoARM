@@ -1,0 +1,15 @@
+meta {
+  name: 1. Diagnóstico y Estado de Impresora Térmica
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/impresora/estado
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}

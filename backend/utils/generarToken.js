@@ -1,21 +1,22 @@
 const jwt = require('jsonwebtoken');
 
 const generarToken = (usuario) => {
-  if (!process.env.JWT_SECRET) {
-    console.error('❌ ERROR: JWT_SECRET no definido al generar token');
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET no está configurado en las variables de entorno');
   }
-  console.log(`🔑 Generando token... Secret: ${process.env.JWT_SECRET ? 'Presente' : 'MISSING'} (${(process.env.JWT_SECRET || '').substring(0,3)}...)`);
+
   const token = jwt.sign(
     { 
       id: usuario._id, 
       nickname: usuario.nickname,
       rol: usuario.rol,
-      referenciaId: usuario.referenciaId
+      referenciaId: usuario.referenciaId,
+      tenantId: usuario.tenantId?._id ? String(usuario.tenantId._id) : (usuario.tenantId ? String(usuario.tenantId) : null)
     },
-    process.env.JWT_SECRET || 'clave_secreta_pro_backend',
+    secret,
     { expiresIn: '30d' }
   );
-  console.log(`🎟️ Token generado (prefijo): ${token.substring(0, 15)}...`);
   return token;
 };
 

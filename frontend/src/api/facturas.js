@@ -17,3 +17,5 @@ export const vistaPreviaPDF = (id, tipo = 'pdf', config = {}) =>
 
 export const timbrarFactura = (id, data = {}) => axiosInstance.post(`/facturas/${id}/timbrar`, data);
 export const cancelarFactura = (id, data = {}) => axiosInstance.post(`/facturas/${id}/cancelar`, data);
+export const enviarFacturaPorCorreo = (id, data = {}) => axiosInstance.post(`/facturas/${id}/enviar-correo`, data);
+export const enviarFacturaWhatsApp = (id, data = {}) => axiosInstance.post(`/facturas/${id}/enviar-whatsapp`, data);

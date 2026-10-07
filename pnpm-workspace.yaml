@@ -4,8 +4,11 @@ packages:
   - 'frontend'
 
 allowBuilds:
+  '@parcel/watcher': false
   argon2: true
   esbuild: true
+  puppeteer: false
+  unrs-resolver: false
 
 onlyBuiltDependencies:
   - argon2

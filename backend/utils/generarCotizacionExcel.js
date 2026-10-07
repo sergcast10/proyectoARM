@@ -174,7 +174,8 @@ exports.generarCotizacionExcel = async (cotizacion, modoCaptura = 'cantidad') =>
   if (cotizacion.descuento > 0) {
     addTotalRow('Descuento:', -cotizacion.descuento);
   }
-  addTotalRow('IVA (16%):', cotizacion.iva || 0);
+  const ivaPct = cotizacion.ivaPorcentaje !== undefined ? Number(cotizacion.ivaPorcentaje) : 16;
+  addTotalRow(`IVA (${ivaPct}%):`, cotizacion.iva || 0);
   addTotalRow('TOTAL COMPROMISO:', cotizacion.total || 0, true);
 
   sheet.addRow([]);

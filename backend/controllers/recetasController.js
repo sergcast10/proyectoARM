@@ -1,6 +1,7 @@
 const Receta = require('../models/receta');
 const Paciente = require('../models/paciente');
 const Farmaco = require('../models/Farmaco');
+const Medico = require('../models/medico');
 const geminiService = require('../services/geminiService');
 const QRCode = require('qrcode');
 const { generarRecetaPDF } = require('../utils/generarRecetaPDF');
@@ -13,6 +14,17 @@ const fhirService = require('../services/fhirService');
  * @route   POST /api/recetas
  */
 exports.crearReceta = catchAsync(async (req, res, next) => {
+  
+  const medicoId = req.body.medico || req.user?.referenciaId;
+
+  if (medicoId) {
+    const medico = await Medico.findById(medicoId);
+    const esModoPruebasOAdmin = process.env.NODE_ENV === 'development' || req.user?.rol === 'admin' || req.user?.rol === 'superadmin';
+    if (medico && !medico.eFirmaVinculada && !esModoPruebasOAdmin) {
+      return next(new AppError('🔒 Bloqueo de Seguridad (MEDIXTAL/SAT): Es obligatorio vincular su e.firma (SAT) en su perfil antes de emitir la primera receta médica legal.', 403));
+    }
+  }
+
   const receta = new Receta(req.body);
   await receta.save();
   res.status(201).json({ success: true, data: receta });
@@ -23,10 +35,48 @@ exports.crearReceta = catchAsync(async (req, res, next) => {
  * @route   GET /api/recetas
  */
 exports.listarRecetas = catchAsync(async (req, res, next) => {
-  const recetas = await Receta.find()
-    .populate('paciente', 'nombre apellidoPaterno apellidoMaterno curp')
-    .populate('medico', 'nombre apellidoPaterno apellidoMaterno especialidad')
-    .sort({ fecha: -1 });
+  let recetas = await Receta.find()
+    .populate('paciente', 'nombre apellido apellidoPaterno apellidoMaterno curp telefono email')
+    .populate('medico', 'nombre apellido apellidoPaterno apellidoMaterno especialidad cedulaProfesional')
+    .sort({ fecha: -1 })
+    .lean();
+
+  const Usuario = require('../models/usuario');
+
+  // Asegurar que si el ID del médico apunta a Usuario o no pobló, se resuelva el nombre
+  for (let r of recetas) {
+    if (!r.medico || typeof r.medico === 'string' || !r.medico.nombre) {
+      const targetId = r.medico?._id || r.medico;
+      if (targetId) {
+        try {
+          const med = await Medico.findById(targetId).lean();
+          if (med) {
+            r.medico = med;
+          } else {
+            const usr = await Usuario.findById(targetId).lean();
+            if (usr) {
+              r.medico = {
+                _id: usr._id,
+                nombre: usr.nombre,
+                especialidad: usr.rol === 'medico' ? 'Medicina General' : 'Médico General'
+              };
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (!r.paciente || typeof r.paciente === 'string' || !r.paciente.nombre) {
+      const targetPId = r.paciente?._id || r.paciente;
+      if (targetPId) {
+        try {
+          const pac = await Paciente.findById(targetPId).lean();
+          if (pac) r.paciente = pac;
+        } catch (e) {}
+      }
+    }
+  }
+
   res.status(200).json({ success: true, data: recetas });
 });
 
@@ -113,10 +163,10 @@ exports.obtenerRecomendacionIA = catchAsync(async (req, res, next) => {
  * @route   POST /api/recetas/analisis-ambiental
  */
 exports.analizarAudioAmbiental = catchAsync(async (req, res, next) => {
-  const { textoTranscrito, pacienteId } = req.body;
+  const { textoTranscrito, audioBase64, mimeType, pacienteId } = req.body;
 
-  if (!textoTranscrito || textoTranscrito.trim().length === 0) {
-    return next(new AppError('No se recibió texto para analizar.', 400));
+  if ((!textoTranscrito || textoTranscrito.trim().length === 0) && !audioBase64) {
+    return next(new AppError('No se recibió texto ni audio para analizar.', 400));
   }
 
   let pacienteData = null;
@@ -124,7 +174,47 @@ exports.analizarAudioAmbiental = catchAsync(async (req, res, next) => {
     pacienteData = await Paciente.findById(pacienteId).lean();
   }
 
-  const { analisis, isFallback } = await geminiService.extraerHistoriaClinicaAmbiental(textoTranscrito, pacienteData);
+  // Consultar catálogo activo de farmacia para priorizar inventario disponible
+  const farmacosDisponibles = await Farmaco.find({ activo: true })
+    .select('nombreComercial nombreGenerico presentacion sustanciaActiva stockActual fraccionControl')
+    .lean();
+
+  const audioData = audioBase64 ? { base64: audioBase64, mimeType: mimeType || 'audio/webm' } : null;
+  const { analisis, isFallback } = await geminiService.extraerHistoriaClinicaAmbiental(
+    textoTranscrito || '', 
+    pacienteData, 
+    audioData,
+    farmacosDisponibles
+  );
+
+  // Anotar disponibilidad real de stock en las prescripciones
+  if (analisis && farmacosDisponibles.length > 0) {
+    const anotarStock = (listaPrescripciones) => {
+      if (!Array.isArray(listaPrescripciones)) return;
+      listaPrescripciones.forEach(p => {
+        const medLower = (p.nombre || '').toLowerCase();
+        const match = farmacosDisponibles.find(f => 
+          (f.nombreComercial && medLower.includes(f.nombreComercial.toLowerCase())) ||
+          (f.nombreGenerico && medLower.includes(f.nombreGenerico.toLowerCase())) ||
+          (f.sustanciaActiva && medLower.includes(f.sustanciaActiva.toLowerCase()))
+        );
+        if (match) {
+          p.farmacoId = match._id;
+          p.stockActual = match.stockActual || 0;
+          p.disponibleEnFarmacia = (match.stockActual || 0) > 0;
+          p.fraccionControl = match.fraccionControl || 'libre_venta';
+          p.presentacionOficial = match.presentacion;
+        } else {
+          p.disponibleEnFarmacia = false;
+          p.stockActual = 0;
+          p.fraccionControl = 'libre_venta';
+        }
+      });
+    };
+
+    if (analisis.datosExtraidos?.prescripciones) anotarStock(analisis.datosExtraidos.prescripciones);
+    if (analisis.datosMejorados?.prescripciones) anotarStock(analisis.datosMejorados.prescripciones);
+  }
 
   // --- INTEGRACIÓN DE LA CALCULADORA DE DOSIS ---
   if (!isFallback && analisis.datosMejorados && analisis.datosMejorados.prescripciones) {
@@ -146,7 +236,7 @@ exports.analizarAudioAmbiental = catchAsync(async (req, res, next) => {
           if (farmacoDb && farmacoDb.presentacion) {
             // Aplicar calculadora de dosis
             const resultado = calcularDosis({
-               edadAños: pacienteData && pacienteData.edad ? pacienteData.edad : 0, // En un modelo real, se calcula desde fechaNacimiento o se extrae
+               edadAños: pacienteData && pacienteData.edad ? pacienteData.edad : 0,
                pesoKg: pacienteData && pacienteData.peso ? pacienteData.peso : 0, 
                dosisAdultaMg: p.cantidadDosis,
                presentacion: farmacoDb.presentacion,
@@ -196,5 +286,69 @@ exports.exportarFHIR = catchAsync(async (req, res, next) => {
   res.status(200).json({
     success: true,
     data: fhirBundle
+  });
+});
+
+const whatsappService = require('../services/whatsappService');
+
+/**
+ * @desc    Enviar receta médica por WhatsApp al paciente
+ * @route   POST /api/recetas/:id/enviar-whatsapp
+ */
+exports.enviarRecetaPorWhatsApp = catchAsync(async (req, res, next) => {
+  const receta = await Receta.findById(req.params.id)
+    .populate('paciente')
+    .populate('medico');
+
+  if (!receta) return next(new AppError('Receta no encontrada', 404));
+  if (!receta.paciente) return next(new AppError('La receta no tiene un paciente asociado', 400));
+
+  const telefono = req.body.telefono || receta.paciente.telefono;
+  if (!telefono) {
+    return next(new AppError('El paciente no tiene un número de teléfono registrado para WhatsApp', 400));
+  }
+
+  // Generar URL y QR de Verificación
+  const verificationUrl = `${process.env.FRONTEND_PRODUCTION_ORIGIN || 'http://localhost:5173'}/verificar-receta/${receta.hashValidacion}`;
+  const qrDataUrl = await QRCode.toDataURL(verificationUrl);
+  const pdfBuffer = await generarRecetaPDF(receta, qrDataUrl);
+
+  const nombrePaciente = `${receta.paciente.nombre} ${receta.paciente.apellidoPaterno || ''}`.trim();
+  const nombreMedico = receta.medico ? `Dr(a). ${receta.medico.nombre} ${receta.medico.apellidoPaterno || ''}` : 'Su médico tratante';
+
+  const mensajeTexto = `🏥 *LABSYSPRO - Receta Médica Digital*\n\nEstimado(a) *${nombrePaciente}*,\nLe compartimos su receta médica emitida por *${nombreMedico}*.\n\n📋 *Diagnóstico:* ${receta.diagnostico || 'Tratamiento Médico'}\n📅 *Fecha:* ${new Date(receta.fecha).toLocaleDateString('es-MX')}\n\n🔒 *Verificación Oficial:* ${verificationUrl}\n\n_Por favor siga las indicaciones de administración especificadas._`;
+
+  let envioExitoso = false;
+
+  try {
+    const resEnvio = await whatsappService.enviarPDF(
+      telefono,
+      pdfBuffer,
+      `Receta_${receta._id}.pdf`,
+      mensajeTexto,
+      'sistema',
+      req.tenantId
+    );
+    if (resEnvio) envioExitoso = true;
+  } catch (err) {
+    console.warn("⚠️ WhatsApp Bot directo no disponible, usando fallback web:", err.message);
+  }
+
+  const encodedMsg = encodeURIComponent(mensajeTexto);
+  const numeroLimpio = String(telefono).replace(/\D/g, '');
+  const telFinal = numeroLimpio.length === 10 ? `521${numeroLimpio}` : numeroLimpio;
+  const directWhatsappUrl = `https://api.whatsapp.com/send?phone=${telFinal}&text=${encodedMsg}`;
+
+  res.status(200).json({
+    success: true,
+    mensaje: envioExitoso ? "Receta enviada por WhatsApp exitosamente" : "Enlace de WhatsApp generado con éxito",
+    directWhatsappUrl,
+    telefono: telFinal,
+    envioDirecto: envioExitoso,
+    datosEnvio: {
+      paciente: nombrePaciente,
+      diagnostico: receta.diagnostico,
+      verificationUrl
+    }
   });
 });

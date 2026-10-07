@@ -1,8 +1,16 @@
 # Base image
 FROM node:22-alpine
 
-# ✅ Instala curl y netcat para que el healthcheck funcione
-RUN apk add --no-cache curl netcat-openbsd
+# ✅ Instala curl, netcat y Chromium para el Agente de WhatsApp (Puppeteer en Alpine)
+RUN apk add --no-cache \
+    curl \
+    netcat-openbsd \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont
 
 # Set working directory
 WORKDIR /app
@@ -12,7 +20,9 @@ ENV NODE_ENV=production \
     PORT=3000 \
     MONGO_URI=mongodb://mongo:27017/dashboardDB \
     FRONTEND_URL=http://localhost:5200 \
-    FRONTEND_PRODUCTION_ORIGIN=http://localhost:5200
+    FRONTEND_PRODUCTION_ORIGIN=http://localhost:5200 \
+    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 
 # Copia dependencias y las instala
@@ -25,5 +35,5 @@ COPY . .
 # Expone el puerto del backend
 EXPOSE 3000
 
-# Comando de inicio (crea el usuario admin y luego inicia el servidor)
-CMD ["sh", "-c", "node scripts/createAdmin.js && node server.js"]
+# Comando de inicio
+CMD ["node", "server.js"]

@@ -20,9 +20,37 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, './src')
       }
     },
+    optimizeDeps: {
+      include: ['qrcode']
+    },
     server: {
+      allowedHosts: true,
       host: '0.0.0.0',
-      port: parseInt(env.VITE_PORT) || 5000,
+      port: parseInt(env.PORT_FRONTEND) || parseInt(env.VITE_PORT) || 5000,
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:3000',
+          changeOrigin: true,
+          secure: false,
+          configure: (proxy) => {
+            proxy.on('error', (err) => {
+              if (err.code === 'ECONNRESET' || err.code === 'ECONNREFUSED' || err.name === 'AggregateError') return;
+              console.warn('[vite] Proxy API error:', err.message);
+            });
+          }
+        },
+        '/socket.io': {
+          target: 'http://127.0.0.1:3000',
+          changeOrigin: true,
+          ws: true,
+          configure: (proxy) => {
+            proxy.on('error', (err) => {
+              if (err.code === 'ECONNRESET' || err.code === 'ECONNREFUSED' || err.name === 'AggregateError') return;
+              console.warn('[vite] Proxy socket error:', err.message);
+            });
+          }
+        }
+      },
       hmr: {
         host: 'localhost',
         protocol: 'ws'

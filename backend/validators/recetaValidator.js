@@ -1,12 +1,28 @@
 const Joi = require('joi');
 
+const idMongoRegex = /^[0-9a-fA-F]{24}$/;
+
+const mongoIdOrOption = Joi.custom((value, helpers) => {
+  if (value === null || value === '' || value === undefined) return value;
+  if (typeof value === 'object') {
+    const extracted = value._id || value.value || value.id;
+    if (extracted && idMongoRegex.test(String(extracted))) {
+      return String(extracted);
+    }
+  }
+  if (typeof value === 'string' && idMongoRegex.test(value)) {
+    return value;
+  }
+  return helpers.error('string.pattern.base');
+}, 'Mongo ID or Select Option');
+
 const recetaSchema = Joi.object({
-  paciente: Joi.string().regex(/^[0-9a-fA-F]{24}$/).required().messages({
+  paciente: mongoIdOrOption.required().messages({
     'string.pattern.base': 'El ID del paciente no es un ObjectId de MongoDB válido',
     'any.required': 'El paciente es obligatorio',
     'string.empty': 'El paciente es obligatorio'
   }),
-  medico: Joi.string().regex(/^[0-9a-fA-F]{24}$/).required().messages({
+  medico: mongoIdOrOption.required().messages({
     'string.pattern.base': 'El ID del médico no es un ObjectId de MongoDB válido',
     'any.required': 'El médico es obligatorio',
     'string.empty': 'El médico es obligatorio'
@@ -41,3 +57,4 @@ const recetaSchema = Joi.object({
 }).unknown(true);
 
 module.exports = recetaSchema;
+module.exports.recetaSchema = recetaSchema;

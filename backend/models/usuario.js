@@ -32,19 +32,48 @@ const usuarioSchema  = new mongoose.Schema({
   },
   rol: 
   { type: String, 
-    enum: ['admin', 'medico', 'paciente'], 
+    enum: ['superadmin', 'admin', 'medico', 'contador', 'cliente', 'paciente'], 
     default: 'paciente' 
+  },
+  tenantId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Organizacion',
+    required: function() { return this.rol !== 'superadmin'; },
+    index: true
   },
   referenciaId: 
   {
-    type: mongoose.Schema.Types.ObjectId, // Guardará el _id del 'medico' o del 'paciente' según el rol
+    type: mongoose.Schema.Types.ObjectId, // Guardará el _id del 'medico', 'paciente' o 'cliente' (empresa) según el rol
     required: false
   },
-    activo: 
-    { 
-        type: Boolean,
-         default: true 
-   }
+  telefono: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  activo: 
+  { 
+      type: Boolean,
+      default: true 
+  },
+  twoFactorEnabled: {
+    type: Boolean,
+    default: false
+  },
+  twoFactorSecret: {
+    type: String,
+    default: null
+  },
+  twoFactorBackupCodes: [{
+    codigoHash: { type: String, required: true },
+    usado: { type: Boolean, default: false },
+    fechaUso: { type: Date, default: null }
+  }],
+  twoFactorChannelOTP: {
+    codigoHash: { type: String, default: null },
+    canal: { type: String, enum: ['email', 'whatsapp', null], default: null },
+    expira: { type: Date, default: null }
+  }
 },
  
 {

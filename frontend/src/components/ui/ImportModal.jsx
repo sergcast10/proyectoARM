@@ -1,10 +1,17 @@
-import { ArrowUpTrayIcon, DocumentArrowUpIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
-import { motion as Motion } from 'framer-motion';
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { toast } from 'react-toastify';
+import {
+  ArrowUpTrayIcon,
+  DocumentArrowUpIcon,
+  ExclamationCircleIcon,
+  CheckCircleIcon,
+  ArrowPathIcon,
+  ArrowDownTrayIcon,
+  TableCellsIcon
+} from '@heroicons/react/24/outline';
 import axiosInstance from '@/api/axiosInstance';
-import { UIClasses } from '../../../src/styles/UIClasses';
-import ModalGeneral from '@/functions/ModalGeneral';
+import { UIClasses } from '@/styles/UIClasses';
+import { UI } from '@/components/ui/UI';
 
 export default function ImportModal({ isOpen, onClose, type = 'clientes', onImportSuccess }) {
   const [file, setFile] = useState(null);
@@ -12,6 +19,7 @@ export default function ImportModal({ isOpen, onClose, type = 'clientes', onImpo
   const [result, setResult] = useState(null);
   const [analysis, setAnalysis] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
   const handleFileChange = async (e) => {
     const selectedFile = e.target.files[0];
@@ -20,8 +28,6 @@ export default function ImportModal({ isOpen, onClose, type = 'clientes', onImpo
         setFile(selectedFile);
         setResult(null);
         setAnalysis(null);
-        
-        // Trigger automatic analysis
         await analyzeFile(selectedFile);
       } else {
         toast.error('Por favor, selecciona un archivo Excel (.xlsx)');
@@ -41,7 +47,7 @@ export default function ImportModal({ isOpen, onClose, type = 'clientes', onImpo
       });
       setAnalysis(response.data);
       if (!response.data.isValid) {
-        toast.warning('El archivo tiene errores en las columnas');
+        toast.warning('El archivo tiene diferencias en las columnas requeridas');
       }
     } catch (error) {
       console.error('Error analyzing:', error);
@@ -57,16 +63,12 @@ export default function ImportModal({ isOpen, onClose, type = 'clientes', onImpo
     setUploading(true);
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('type', type); // Backend supports both through type body
+    formData.append('type', type);
 
     try {
-      const endpoint = type === 'clientes' ? '/import/clientes' : '/import/pacientes';
-      const response = await axiosInstance.post(endpoint, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+      const response = await axiosInstance.post('/import/ejecutar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
-
       setResult(response.data.results);
       toast.success(response.data.message);
       if (onImportSuccess) onImportSuccess();
@@ -78,80 +80,206 @@ export default function ImportModal({ isOpen, onClose, type = 'clientes', onImpo
     }
   };
 
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    try {
+      let endpoint = '/clientes/template/excel';
+      let defaultFileName = 'plantilla_clientes_oficial.xlsx';
+
+      if (type === 'ordenes') {
+        endpoint = '/ordenes/template/excel';
+        defaultFileName = 'plantilla_ordenes_oficial.xlsx';
+      } else if (type === 'medicos') {
+        endpoint = '/medicos/template/excel';
+        defaultFileName = 'plantilla_medicos_oficial.xlsx';
+      }
+
+      const response = await axiosInstance.get(endpoint, {
+        responseType: 'blob'
+      });
+
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', defaultFileName);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success('Plantilla oficial descargada con éxito');
+    } catch (error) {
+      console.error('Error al descargar plantilla:', error);
+      toast.error('Error al descargar la plantilla oficial');
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
   const getRequiredColumns = () => {
     if (type === 'clientes') {
       return ['Nombre', 'Email', 'Teléfono', 'RFC', 'Código Postal', 'Calle'];
+    } else if (type === 'ordenes') {
+      return ['Estudio / Servicio', 'Nombre del Paciente', 'Médico Solicitante', 'Precio'];
+    } else if (type === 'medicos') {
+      return ['Nombre', 'Apellido Paterno', 'Especialidad'];
     }
     return ['Nombre', 'Apellido', 'Género', 'Fecha Nacimiento'];
   };
 
+  const getEntityTitle = () => {
+    if (type === 'clientes') return 'Clientes';
+    if (type === 'ordenes') return 'Órdenes y Servicios Médicos';
+    if (type === 'medicos') return 'Médicos y Especialistas';
+    return 'Pacientes';
+  };
+
+  const resetAndClose = () => {
+    setFile(null);
+    setResult(null);
+    setAnalysis(null);
+    onClose();
+  };
+
+  const modalFooter = (
+    <UI.Flex justify="between" items="center" className="w-full">
+      {/* Botón Descargar Plantilla Oficial */}
+      <UI.Btn
+        type="button"
+        onClick={handleDownloadTemplate}
+        variant="secondary"
+        icon={ArrowDownTrayIcon}
+        disabled={downloadingTemplate}
+        className="!text-indigo-600 hover:!text-indigo-700 !bg-indigo-50 hover:!bg-indigo-100 !border-indigo-200"
+      >
+        {downloadingTemplate ? 'Descargando...' : 'Descargar Plantilla Oficial'}
+      </UI.Btn>
+
+      <UI.Flex gap={3}>
+        <UI.Btn 
+          type="button" 
+          onClick={resetAndClose}
+          variant="secondary"
+        >
+          {result ? 'Finalizar' : 'Cancelar'}
+        </UI.Btn>
+        
+        {!result && (
+          <UI.Btn 
+            type="button" 
+            onClick={handleUpload}
+            disabled={!file || uploading || analyzing || !analysis?.isValid}
+            variant="primary"
+            icon={ArrowUpTrayIcon}
+          >
+            {uploading ? 'Procesando...' : 'Iniciar Importación'}
+          </UI.Btn>
+        )}
+
+        {result && (
+          <UI.Btn 
+            type="button"
+            onClick={() => { setFile(null); setResult(null); setAnalysis(null); }}
+            variant="primary"
+            icon={ArrowPathIcon}
+          >
+            Nueva Carga
+          </UI.Btn>
+        )}
+      </UI.Flex>
+    </UI.Flex>
+  );
+
   return (
-    <ModalGeneral
-      titulo={`📥 Importar ${type === 'clientes' ? 'Clientes' : 'Pacientes'}`}
+    <UI.ModalGeneral
+      titulo={`📥 Importar ${getEntityTitle()}`}
       mostrar={isOpen}
-      onClose={() => {
-        setFile(null);
-        setResult(null);
-        setAnalysis(null);
-        onClose();
-      }}
+      onClose={resetAndClose}
+      tamano="3xl"
+      footer={modalFooter}
     >
-      <div className="space-y-6 py-2">
+      <UI.Stack gap={6}>
+        {/* Banner de Ayuda y Descarga de Plantilla */}
+        <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 flex items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <h4 className="text-xs font-black text-indigo-950 uppercase tracking-wider">
+              ¿No tienes el archivo formateado?
+            </h4>
+            <p className="text-xs text-indigo-700">
+              Descarga la plantilla con ejemplos válidos y las columnas reconocidas por el sistema.
+            </p>
+          </div>
+          <UI.Btn
+            type="button"
+            size="sm"
+            onClick={handleDownloadTemplate}
+            variant="primary"
+            icon={ArrowDownTrayIcon}
+            disabled={downloadingTemplate}
+          >
+            Descargar .xlsx
+          </UI.Btn>
+        </div>
+
         {/* Instructions / Checklist */}
         {!result && (
-          <div className={UIClasses.importModal.checkList}>
-            <h4 className={UIClasses.text.sectionTitle + " text-slate-400 mb-4 flex items-center justify-between"}>
-              <span className="flex items-center gap-2">
-                <ExclamationCircleIcon className="w-4 h-4 text-amber-500" />
-                Validación de Estructura
-              </span>
+          <UI.Box variant="bordered" className="!p-4 bg-slate-50/70">
+            <UI.Flex justify="between" items="center" className="mb-3">
+              <UI.Flex items="center" gap={2}>
+                <ExclamationCircleIcon className="w-5 h-5 text-amber-500" />
+                <h4 className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                  Estructura y Columnas Obligatorias
+                </h4>
+              </UI.Flex>
               {analysis && (
-                <span className={`px-2 py-0.5 rounded-full ${analysis.isValid ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
-                  {analysis.isValid ? '✓ Válido' : '⚠️ Inválido'}
-                </span>
+                <UI.Badge 
+                  variant={analysis.isValid ? 'success' : 'danger'}
+                  text={analysis.isValid ? '✓ Estructura Válida' : '⚠️ Columnas Faltantes'}
+                />
               )}
-            </h4>
+            </UI.Flex>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <UI.Grid cols={1} md={2} gap={2}>
               {getRequiredColumns().map((col) => {
-                const isPresent = analysis?.present?.includes(col.toLowerCase());
-                const isMissing = analysis?.missing?.includes(col.toLowerCase());
+                const normCol = col.toLowerCase().split('/')[0].trim().replace('código', 'codigo').replace('teléfono', 'telefono');
+                const isPresent = analysis?.present?.some(p => p.toLowerCase().includes(normCol));
+                const isMissing = analysis?.missing?.some(m => m.toLowerCase().includes(normCol));
                 
                 return (
-                  <div 
+                  <UI.Flex 
                     key={col} 
-                    className={`
-                        ${UIClasses.importModal.checkItem}
-                        ${isPresent ? UIClasses.importModal.checkItemValid : 
-                          isMissing ? UIClasses.importModal.checkItemInvalid : 
-                          UIClasses.importModal.checkItemNeutral}
-                    `}
+                    items="center"
+                    gap={2}
+                    className={`p-2.5 rounded-xl border text-xs font-bold ${
+                      isPresent ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800' :
+                      isMissing ? 'bg-red-50/80 border-red-200 text-red-800' :
+                      'bg-white border-slate-200 text-slate-600'
+                    }`}
                   >
-                    {isPresent ? <CheckCircleIcon className="w-4 h-4" /> : 
-                     isMissing ? <ExclamationCircleIcon className="w-4 h-4" /> : 
-                     <div className="w-4 h-4 border-2 border-slate-200 rounded-full" />}
-                    <span className={UIClasses.text.monoTinyMuted + " font-bold uppercase"}>{col}</span>
-                  </div>
+                    {isPresent ? <CheckCircleIcon className="w-4 h-4 text-emerald-600 shrink-0" /> : 
+                     isMissing ? <ExclamationCircleIcon className="w-4 h-4 text-red-600 shrink-0" /> : 
+                     <div className="w-4 h-4 border-2 border-slate-300 rounded-full shrink-0" />}
+                    <span className="font-mono uppercase">{col}</span>
+                  </UI.Flex>
                 );
               })}
-            </div>
+            </UI.Grid>
             
             {analyzing && (
-              <div className="mt-4 flex items-center gap-2 text-[10px] text-indigo-500 font-bold animate-pulse">
-                <div className="w-3 h-3 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-                ANALIZANDO ESTRUCTURA...
+              <div className="mt-3">
+                <UI.LoadingState text="Analizando estructura del archivo Excel..." />
               </div>
             )}
-          </div>
+          </UI.Box>
         )}
 
         {/* File Dropzone */}
         {!result && (
-          <div 
+          <UI.Box 
+            variant="dashed"
             className={`
-              ${UIClasses.importModal.dropzone}
-              ${file ? (analysis?.isValid ? UIClasses.importModal.dropzoneValid : UIClasses.importModal.dropzoneInvalid) : UIClasses.importModal.dropzoneActive}
-              flex flex-col items-center justify-center text-center
+              relative p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all
+              ${file ? (analysis?.isValid ? 'border-emerald-400 bg-emerald-50/30' : 'border-red-400 bg-red-50/30') : 'border-slate-300 hover:border-indigo-400 hover:bg-slate-50/50'}
             `}
           >
             <input 
@@ -161,111 +289,115 @@ export default function ImportModal({ isOpen, onClose, type = 'clientes', onImpo
               className="absolute inset-0 opacity-0 cursor-pointer z-10"
             />
             
-            <div className={`${UIClasses.importModal.iconWrapper} ${file ? (analysis?.isValid ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white') : 'bg-white text-slate-400 group-hover:text-indigo-500 group-hover:scale-110'}`}>
-              <DocumentArrowUpIcon className="w-10 h-10" />
+            <div className={`w-16 h-16 rounded-3xl flex items-center justify-center mb-3 transition-transform ${
+              file ? (analysis?.isValid ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white') : 'bg-indigo-50 text-indigo-600'
+            }`}>
+              <DocumentArrowUpIcon className="w-8 h-8" />
             </div>
 
             <div className="space-y-1">
-              <p className="text-sm font-black text-slate-700 capitalize">
-                {file ? file.name : "Selecciona tu archivo Excel"}
-              </p>
-              <p className="text-xs text-slate-400 font-medium tracking-tight">
-                {file ? `${(file.size / 1024).toFixed(2)} KB` : "Arrastra o haz clic para subir"}
+              <h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">
+                {file ? file.name : "Selecciona o arrastra tu archivo Excel"}
+              </h4>
+              <p className="text-xs text-slate-400 font-medium">
+                {file ? `${(file.size / 1024).toFixed(2)} KB` : "Formato requerido: .xlsx"}
               </p>
             </div>
-          </div>
+          </UI.Box>
+        )}
+
+        {/* 👁️ Previsualización de Datos Leídos */}
+        {!result && analysis?.preview && analysis.preview.length > 0 && (
+          <UI.AnimatedBox animation="slide">
+            <UI.Box variant="bordered" className="!p-4 bg-white border-indigo-100 shadow-sm space-y-3">
+              <UI.Flex justify="between" items="center">
+                <UI.Flex items="center" gap={2}>
+                  <TableCellsIcon className="w-5 h-5 text-indigo-600" />
+                  <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                    Vista Previa del Archivo
+                  </h4>
+                </UI.Flex>
+                <UI.Badge 
+                  variant="info" 
+                  text={`📊 ${analysis.totalRows || analysis.preview.length} fila(s) detectadas`} 
+                />
+              </UI.Flex>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">
+                    <tr>
+                      <th className="p-2.5">
+                        {type === 'ordenes' ? 'Servicio / Estudio' : type === 'clientes' ? 'Cliente' : type === 'medicos' ? 'Médico' : 'Paciente'}
+                      </th>
+                      <th className="p-2.5">
+                        {type === 'ordenes' ? 'Paciente / Contacto' : type === 'clientes' ? 'RFC' : type === 'medicos' ? 'Especialidad' : 'Género'}
+                      </th>
+                      <th className="p-2.5">
+                        {type === 'ordenes' ? 'Cliente / Tarifa' : type === 'clientes' ? 'Email' : type === 'medicos' ? 'Cédula' : 'F. Nacimiento'}
+                      </th>
+                      <th className="p-2.5">
+                        {type === 'ordenes' ? 'Médico' : type === 'clientes' ? 'Teléfono' : 'Teléfono'}
+                      </th>
+                      <th className="p-2.5 text-right">
+                        {type === 'ordenes' ? 'Precio & IVA' : type === 'clientes' ? 'Dirección' : 'Email'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                    {analysis.preview.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="p-2.5 font-bold text-slate-800">{row.col1}</td>
+                        <td className="p-2.5">{row.col2}</td>
+                        <td className="p-2.5">{row.col3}</td>
+                        <td className="p-2.5">{row.col4}</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-indigo-700">{row.col5}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <UI.Flex justify="between" items="center" className="text-[11px] text-slate-500">
+                <span>* Mostrando las primeras {analysis.preview.length} filas como muestra.</span>
+                <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                  Listo para importar
+                </span>
+              </UI.Flex>
+            </UI.Box>
+          </UI.AnimatedBox>
         )}
 
         {/* Results View */}
         {result && (
-          <Motion.div 
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-2 gap-4">
-              <div className={`${UIClasses.importModal.resultCard} bg-emerald-50 border-emerald-100`}>
-                <span className="text-emerald-500 font-black text-4xl">{result.success}</span>
-                <span className={UIClasses.text.sectionTitle + " text-emerald-600"}>Cargados</span>
-              </div>
-              <div className={`${UIClasses.importModal.resultCard} bg-red-50 border-red-100`}>
-                <span className="text-red-500 font-black text-4xl">{result.errors.length}</span>
-                <span className={UIClasses.text.sectionTitle + " text-red-600"}>Errores</span>
-              </div>
-            </div>
+          <UI.AnimatedBox animation="slide" className="space-y-4">
+            <UI.Grid cols={2} gap={4}>
+              <UI.Box variant="bordered" className="!p-5 bg-emerald-50 border-emerald-100 flex flex-col justify-between">
+                <span className="text-xs font-black text-emerald-700 uppercase tracking-wider">Cargados con éxito</span>
+                <span className="text-3xl font-black text-emerald-600 font-mono mt-1">{result.success}</span>
+              </UI.Box>
+              <UI.Box variant="bordered" className="!p-5 bg-red-50 border-red-100 flex flex-col justify-between">
+                <span className="text-xs font-black text-red-700 uppercase tracking-wider">Errores / Rechazados</span>
+                <span className="text-3xl font-black text-red-600 font-mono mt-1">{result.errors?.length || 0}</span>
+              </UI.Box>
+            </UI.Grid>
 
-            {result.errors.length > 0 && (
-              <div className={UIClasses.importModal.errorList}>
-                <h5 className={UIClasses.text.sectionTitle + " text-slate-400 mb-3"}>Fallos detectados</h5>
-                <div className="space-y-2">
+            {result.errors && result.errors.length > 0 && (
+              <UI.Box variant="bordered" className="!p-4 bg-slate-50 space-y-3">
+                <h5 className="text-xs font-black text-slate-700 uppercase tracking-wider">Detalle de Errores por Fila</h5>
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {result.errors.map((err, idx) => (
-                    <div key={idx} className="flex gap-2 items-start text-[10px] text-slate-600 font-bold bg-white p-2.5 rounded-xl border border-slate-200/60 shadow-sm">
-                      <span className="bg-red-500/10 text-red-600 px-2 py-0.5 rounded-md border border-red-100">Fila {err.row}</span>
-                      <span className="flex-1 mt-0.5">{err.error}</span>
-                    </div>
+                    <UI.Flex key={idx} items="center" gap={2} className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs font-medium">
+                      <UI.Badge variant="danger" text={`Fila ${err.row}`} />
+                      <span className="text-slate-700">{err.error}</span>
+                    </UI.Flex>
                   ))}
                 </div>
-              </div>
+              </UI.Box>
             )}
-          </Motion.div>
+          </UI.AnimatedBox>
         )}
-
-        {/* Footer Buttons */}
-        <div className="flex gap-3 justify-end pt-5 border-t border-slate-50">
-          <button 
-            type="button" 
-            onClick={() => {
-              setFile(null);
-              setResult(null);
-              setAnalysis(null);
-              onClose();
-            }}
-            className={UIClasses.buttons.secondary}
-          >
-            {result ? 'Finalizar' : 'Cancelar'}
-          </button>
-          
-          {!result && (
-            <Motion.button 
-              type="button" 
-              onClick={handleUpload}
-              disabled={!file || uploading || analyzing || !analysis?.isValid}
-              whileHover={(!file || uploading || analyzing || !analysis?.isValid) ? {} : { scale: 1.02 }}
-              whileTap={(!file || uploading || analyzing || !analysis?.isValid) ? {} : { scale: 0.98 }}
-              className={`
-                px-8 py-3 rounded-[1.25rem] text-[10px] font-black uppercase tracking-[0.2em] shadow-lg transition-all flex items-center gap-2
-                ${!file || uploading || analyzing || !analysis?.isValid ? 
-                  'bg-slate-100 text-slate-400 cursor-not-allowed shadow-none border border-slate-200' : 
-                  'bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200/50'}
-              `}
-            >
-              {uploading ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  Procesando...
-                </>
-              ) : (
-                <>
-                  <ArrowUpTrayIcon className={UIClasses.utils.iconSmall} />
-                  Iniciar Importación
-                </>
-              )}
-            </Motion.button>
-          )}
-
-          {result && (
-            <button 
-                onClick={() => { setFile(null); setResult(null); setAnalysis(null); }}
-                className="bg-indigo-50 text-indigo-600 px-8 py-3 rounded-[1.25rem] text-[10px] font-black uppercase tracking-[0.2em] hover:bg-indigo-100 transition-all font-inter border border-indigo-100 shadow-sm shadow-indigo-100/50"
-            >
-                Nueva Carga
-            </button>
-          )}
-        </div>
-      </div>
-    </ModalGeneral>
+      </UI.Stack>
+    </UI.ModalGeneral>
   );
 }
-
-
-
