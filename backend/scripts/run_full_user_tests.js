@@ -5,10 +5,10 @@ const { generateSync } = require('otplib');
 const mongoose = require('mongoose');
 
 // Helper para peticiones HTTP
-async function apiCall(endpoint, method = 'GET', body = null, token = null) {
+async function apiCall(endpoint, method = 'GET', body = null, token = null, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const url = new URL(endpoint, 'http://localhost:3000');
-    const headers = {};
+    const headers = { ...extraHeaders };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     if (body) headers['Content-Type'] = 'application/json';
 
@@ -66,7 +66,7 @@ async function run() {
   try {
     const loginStep1 = await apiCall('/api/login', 'POST', {
       nickname: 'admin',
-      password: '12345678'
+      password: 'Admin1234!'
     });
 
     if (loginStep1.status === 200 && loginStep1.data.tempToken) {
@@ -328,6 +328,70 @@ async function run() {
     } else {
       report('Turnos', 'Resumen de Turnos', false, `Status ${resResumenT.status}: ${JSON.stringify(resResumenT.data)}`);
     }
+
+    // E. 🔒 SEGURIDAD DE KIOSCO / TABLETAS AUTORIZADAS
+    console.log('\n--- 4.1 SEGURIDAD DE KIOSCO Y TABLETAS ---');
+    // 1. Intento de emisión anónima sin token (debe ser bloqueado con 403)
+    const resBloqueoAnonimo = await apiCall('/api/turnos', 'POST', {
+      nombrePaciente: 'Intruso No Autorizado',
+      servicio: 'Consulta General'
+    });
+    report('Seguridad Kiosco', 'Bloqueo Intruso sin Token', resBloqueoAnonimo.status === 403, 'Rechazo correcto 403 Forbidden a dispositivo no registrado');
+
+    // 2. Activación con PIN erróneo (debe ser rechazado con 401)
+    const resPinInvalido = await apiCall('/api/turnos/kiosco/activar', 'POST', {
+      pin: '9999',
+      nombre: 'Tableta Falsa'
+    });
+    report('Seguridad Kiosco', 'Rechazo PIN Incorrecto', resPinInvalido.status === 401, 'Rechazo correcto 401 Unauthorized con PIN inválido');
+
+    // 3. Activación con PIN correcto (1234)
+    let testKioscoToken = null;
+    let testKioscoId = null;
+    const resActivarKiosco = await apiCall('/api/turnos/kiosco/activar', 'POST', {
+      pin: '1234',
+      nombre: 'Tableta Sala de Espera Automatizada'
+    });
+    if (resActivarKiosco.status === 200 && resActivarKiosco.data?.data?.token) {
+      testKioscoToken = resActivarKiosco.data.data.token;
+      testKioscoId = resActivarKiosco.data.data.id;
+      report('Seguridad Kiosco', 'Activación con PIN Correcto', true, `Tableta registrada y token emitido (${resActivarKiosco.data.data.nombre})`);
+    } else {
+      report('Seguridad Kiosco', 'Activación con PIN Correcto', false, `Status ${resActivarKiosco.status}: ${JSON.stringify(resActivarKiosco.data)}`);
+    }
+
+    // 4. Verificación de tableta registrada usando su token
+    if (testKioscoToken) {
+      const resVerif = await apiCall('/api/turnos/kiosco/verificar', 'GET', null, null, {
+        'X-Kiosco-Token': testKioscoToken
+      });
+      report('Seguridad Kiosco', 'Verificación Dispositivo Activo', resVerif.status === 200 && resVerif.data?.autorizado === true, 'Dispositivo verificado y autorizado');
+
+      // 5. Emisión de ticket autoservicio desde tableta registrada (sin usuario logueado)
+      const resTurnoKiosco = await apiCall('/api/turnos', 'POST', {
+        nombrePaciente: 'Paciente Autoservicio Kiosco',
+        servicio: 'Laboratorio'
+      }, null, { 'X-Kiosco-Token': testKioscoToken });
+
+      const kioscoTurnoData = resTurnoKiosco.data?.data;
+      if (resTurnoKiosco.status === 201 && kioscoTurnoData?._id) {
+        report('Seguridad Kiosco', 'Emisión Ticket desde Tableta', true, `Ticket #${kioscoTurnoData.numero} generado exitosamente desde tableta`);
+      } else {
+        report('Seguridad Kiosco', 'Emisión Ticket desde Tableta', false, `Status ${resTurnoKiosco.status}: ${JSON.stringify(resTurnoKiosco.data)}`);
+      }
+
+      // 6. Revocación de tableta registrada (desde consola admin)
+      if (testKioscoId) {
+        const resRevocar = await apiCall(`/api/turnos/kiosco/dispositivos/${testKioscoId}`, 'DELETE', null, token);
+        report('Seguridad Kiosco', 'Revocación de Tableta', resRevocar.status === 200, 'Tableta revocada exitosamente');
+
+        // 7. Verificación posterior a la revocación (debe responder no autorizado)
+        const resVerifRevocada = await apiCall('/api/turnos/kiosco/verificar', 'GET', null, null, {
+          'X-Kiosco-Token': testKioscoToken
+        });
+        report('Seguridad Kiosco', 'Bloqueo Tableta Revocada', resVerifRevocada.data?.autorizado === false, 'Tableta revocada bloqueada correctamente');
+      }
+    }
   } catch (err) {
     report('Turnos', 'Flujo Turnos', false, `Error: ${err.message}`);
   }
@@ -469,6 +533,8 @@ async function run() {
     const testEstudio = {
       codigoEstudio: 'BH-001-TEST',
       nombreAnalisis: 'Biometría Hemática Completa Automatizada',
+      pacienteNombre: 'Carlos Mendoza Ramírez',
+      pacienteId: pacienteId,
       precio: 250.0,
       iva: 0.0
     };
@@ -495,6 +561,8 @@ async function run() {
       const resPutE = await apiCall(`/api/estudios-clinicos/${estudioId}`, 'PUT', {
         codigoEstudio: 'BH-001-TEST',
         nombreAnalisis: 'Biometría Hemática Completa Automatizada 5DIFF',
+        pacienteNombre: 'Carlos Mendoza Ramírez',
+        pacienteId: pacienteId,
         precio: 280.0,
         iva: 0.0
       }, token);

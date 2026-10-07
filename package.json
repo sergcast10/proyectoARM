@@ -11,6 +11,8 @@
     "check-updates": "pnpm outdated -r",
     "update-libs": "pnpm update -r",
     "grabar": "node grabar_tutorial.js",
+    "test": "node backend/scripts/run_full_user_tests.js",
+    "test:tenant": "node backend/scripts/test-multitenant.js",
     "actualizar:dist": "npm run build --prefix frontend && node scripts/sync_distribucion.js --con-docker"
   },
   "devDependencies": {
