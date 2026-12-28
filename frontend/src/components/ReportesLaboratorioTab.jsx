@@ -1,13 +1,26 @@
-import { PencilSquareIcon, BeakerIcon } from '@heroicons/react/24/outline';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { 
+  BeakerIcon, 
+  MagnifyingGlassIcon, 
+  EyeIcon, 
+  ArrowPathIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  ArrowTopRightOnSquareIcon,
+  DocumentArrowDownIcon
+} from '@heroicons/react/24/outline';
+import { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { listarReportes } from '../api/reportesLaboratorio';
-import { UIClasses } from '../styles/UIClasses';
+import { UI } from '@/components/ui/UI';
+import { UIClasses } from '@/styles/UIClasses';
 
-export default function ReportesLaboratorioTab({ onEditReporte, onConnectMachine }) {
+export default function ReportesLaboratorioTab({ onEditReporte, onConnectMachine, onPreviewPDF }) {
+  const navigate = useNavigate();
   const [reportes, setReportes] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('todos');
 
   const fetchReportes = async () => {
     setLoading(true);
@@ -17,7 +30,7 @@ export default function ReportesLaboratorioTab({ onEditReporte, onConnectMachine
       setReportes(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error(error);
-      toast.error('Error al cargar reportes');
+      toast.error('Error al cargar reportes y resultados de laboratorio');
     } finally {
       setLoading(false);
     }
@@ -27,119 +40,154 @@ export default function ReportesLaboratorioTab({ onEditReporte, onConnectMachine
     fetchReportes();
   }, []);
 
-  const getStatusBadge = (estado) => {
-    const badges = {
-      'pendiente': 'bg-yellow-100 text-yellow-800',
-      'en_proceso': 'bg-blue-100 text-blue-800',
-      'completado': 'bg-green-100 text-green-800',
-      'cancelado': 'bg-red-100 text-red-800'
-    };
-    return (
-      <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${badges[estado] || 'bg-slate-100 text-slate-800'}`}>
-        {estado.replace('_', ' ')}
-      </span>
-    );
-  };
+  const filteredReportes = useMemo(() => {
+    return reportes.filter(rep => {
+      const matchStatus = statusFilter === 'todos' || 
+        rep.estado === statusFilter || 
+        (statusFilter === 'completado' && (rep.estado === 'validada' || rep.estado === 'completado')) ||
+        (statusFilter === 'resultados_listos' && rep.estado === 'resultados_listos');
 
-  const styles = UIClasses.tables;
+      const pacienteNombre = rep.paciente ? `${rep.paciente.nombre || ''} ${rep.paciente.apellido || rep.paciente.apellidoPaterno || ''}`.toLowerCase() : '';
+      const medicoNombre = rep.medicoSolicitante ? (rep.medicoSolicitante.nombre || '').toLowerCase() : '';
+      const folio = (rep.folioOrden || '').toLowerCase();
+      const estudio = (rep.estudio || '').toLowerCase();
+
+      const term = searchTerm.toLowerCase();
+      const matchSearch = pacienteNombre.includes(term) || medicoNombre.includes(term) || folio.includes(term) || estudio.includes(term);
+      return matchStatus && matchSearch;
+    });
+  }, [reportes, searchTerm, statusFilter]);
 
   return (
-    <div className={UIClasses.utils.cardWhite + " overflow-hidden mt-6"}>
-      <div className={`${loading ? 'overflow-hidden' : 'overflow-x-auto'} min-h-[400px]`}>
-        <AnimatePresence mode="wait">
-          {loading ? (
-            <Motion.div 
-              key="loading"
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className={UIClasses.utils.loading}
+    <div className="space-y-4 mt-6">
+      {/* 🔍 Barra de Búsqueda y Filtros de Estado */}
+      <div className={UIClasses.reportesLaboratorioTab.searchBar}>
+        <div className="relative w-full md:w-80">
+          <UI.Input
+            placeholder="Buscar por folio, paciente o estudio..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            iconLeft={<MagnifyingGlassIcon className="w-4 h-4 text-slate-400" />}
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-2 w-full md:w-auto items-center">
+          {[
+            { id: 'todos', label: 'Todos los Registros' },
+            { id: 'pendiente', label: 'Pendientes de Muestra' },
+            { id: 'en_proceso', label: 'En Máquina (LIS)' },
+            { id: 'resultados_listos', label: 'Resultados Listos' },
+            { id: 'completado', label: 'Validados' }
+          ].map(st => (
+            <button
+              key={st.id}
+              onClick={() => setStatusFilter(st.id)}
+              className={`${UIClasses.reportesLaboratorioTab.statusButtonBase} ${
+                statusFilter === st.id 
+                  ? UIClasses.reportesLaboratorioTab.statusButtonActive
+                  : UIClasses.reportesLaboratorioTab.statusButtonInactive
+              }`}
             >
-              <div className={UIClasses.utils.spinner + " mb-4"}></div>
-              <p className="text-indigo-600 font-bold uppercase tracking-widest text-xs animate-pulse">Cargando reportes...</p>
-            </Motion.div>
-          ) : reportes.length === 0 ? (
-            <Motion.div 
-              key="empty"
-              initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-              className="flex flex-col items-center justify-center py-20 text-slate-400"
-            >
-              <p className={UIClasses.text.emptyTitle}>No hay reportes de laboratorio aún</p>
-            </Motion.div>
-          ) : (
-            <Motion.table 
-              key="table"
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              className="w-full text-left border-collapse"
-            >
-              <thead className={styles.thead}>
-                <tr>
-                  <th className={styles.th}>Fecha</th>
-                  <th className={styles.th}>Paciente</th>
-                  <th className={styles.th}>Médico Solicitante</th>
-                  <th className={styles.th}>Estado</th>
-                  <th className={styles.th}>Muestras</th>
-                  <th className={styles.th}>Acciones</th>
-                </tr>
-              </thead>
-              <tbody className={styles.body}>
-                {reportes.map((rep, idx) => (
-                  <Motion.tr 
-                    key={rep._id}
-                    initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.03 }}
-                    className={styles.row}
-                  >
-                    <td className={styles.cell}>
-                      <span className="font-mono text-sm text-slate-600">
-                        {new Date(rep.fechaOrden).toLocaleDateString('es-MX')}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <span className="font-bold text-slate-800">
-                        {rep.paciente ? `${rep.paciente.nombre} ${rep.paciente.apellido || rep.paciente.apellidoPaterno || ''}` : 'Desconocido'}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <span className="text-sm text-slate-600">
-                        {rep.medicoSolicitante ? rep.medicoSolicitante.nombre : 'No asignado'}
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      {getStatusBadge(rep.estado)}
-                    </td>
-                    <td className={styles.cell}>
-                      <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded">
-                        {rep.muestras?.length || 0} tubo(s)
-                      </span>
-                    </td>
-                    <td className={styles.cell}>
-                      <div className="flex gap-2">
-                        <button 
-                          onClick={() => onEditReporte(rep)}
-                          className={UIClasses.buttons.actionPrimary}
-                          title="Editar Reporte"
-                        >
-                          <PencilSquareIcon className="w-4 h-4" />
-                        </button>
-                        
-                        {/* Botón LIS: Extraer de Máquina */}
-                        {rep.estado !== 'completado' && (
-                          <button 
-                            onClick={() => onConnectMachine(rep)}
-                            className="p-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white rounded-lg transition-all shadow-sm border border-indigo-100"
-                            title="Conectar a Analizador (LIS)"
-                          >
-                            <BeakerIcon className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </Motion.tr>
-                ))}
-              </tbody>
-            </Motion.table>
-          )}
-        </AnimatePresence>
+              {st.label}
+            </button>
+          ))}
+          
+          <UI.Btn
+            onClick={fetchReportes}
+            variant="secondary"
+            icon={ArrowPathIcon}
+            title="Recargar lista"
+            size="sm"
+          />
+        </div>
       </div>
+
+      {/* 📋 Tabla de Reportes estandarizada con UI Design System */}
+      <UI.Table
+        headers={["Folio / Fecha", "Paciente", "Estudio Clínico", "Médico Solicitante", "Estado LIS", "Acciones"]}
+        loading={loading}
+        isEmpty={filteredReportes.length === 0}
+        emptyIcon={BeakerIcon}
+        emptyMessage="No se encontraron órdenes ni reportes de laboratorio"
+      >
+        {filteredReportes.map((rep, idx) => {
+          const tieneResultado = Boolean(rep.resultadoId || rep.resultadoLIS);
+          const estaValidado = rep.estado === 'completado' || rep.estado === 'validada';
+
+          return (
+            <UI.Row key={rep._id || idx} index={idx}>
+              {/* Folio y Fecha */}
+              <UI.TD_TitleDesc
+                title={rep.folioOrden || `LAB-${idx+1}`}
+                desc={new Date(rep.fechaOrden || rep.createdAt || Date.now()).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })}
+              />
+
+              {/* Paciente */}
+              <UI.TD_TitleDesc
+                title={rep.paciente ? `${rep.paciente.nombre || 'Paciente General'} ${rep.paciente.apellido || rep.paciente.apellidoPaterno || ''}`.trim() : 'Paciente General'}
+                desc={rep.paciente?.curp ? `CURP: ${rep.paciente.curp}` : (rep.paciente?.telefono ? `Tel: ${rep.paciente.telefono}` : 'Sin datos extra')}
+              />
+
+              {/* Estudio Clínico */}
+              <UI.TD_TitleDesc
+                icon={BeakerIcon}
+                title={rep.estudio || 'Análisis Clínico'}
+                desc={tieneResultado ? 'Analizado por Equipo LIS' : 'Pendiente de Procesamiento'}
+              />
+
+              {/* Médico Solicitante */}
+              <UI.TD_TitleDesc
+                title={rep.medicoSolicitante?.nombre || 'Dr. Solicitante'}
+                desc={rep.medicoSolicitante?.especialidad || 'Médico Tratante'}
+              />
+
+              {/* Estado LIS */}
+              <UI.Col>
+                <div className="space-y-1">
+                  <UI.TD_Badge
+                    label={
+                      estaValidado ? 'Validado y Firmado' :
+                      rep.estado === 'resultados_listos' ? 'Resultados Listos' :
+                      rep.estado === 'en_proceso' ? 'En Máquina (LIS)' : 'Pendiente'
+                    }
+                    variant={
+                      estaValidado ? 'success' :
+                      rep.estado === 'resultados_listos' ? 'primary' :
+                      rep.estado === 'en_proceso' ? 'warning' : 'neutral'
+                    }
+                  />
+                  {tieneResultado && (
+                    <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+                      <CheckCircleIcon className="w-3 h-3" /> Datos del Analizador
+                    </span>
+                  )}
+                </div>
+              </UI.Col>
+
+              {/* Acciones */}
+              <UI.TD_Actions
+                actions={[
+                  ...(onPreviewPDF ? [{
+                    icon: DocumentArrowDownIcon,
+                    onClick: () => onPreviewPDF(rep),
+                    title: "Ver / Descargar PDF Oficial de Resultados"
+                  }] : []),
+                  {
+                    icon: ArrowTopRightOnSquareIcon,
+                    onClick: () => navigate('/monitoreo-resultados'),
+                    title: "Supervisar Muestra en Analizadores LIS"
+                  },
+                  ...(!tieneResultado && onConnectMachine ? [{
+                    icon: BeakerIcon,
+                    onClick: () => onConnectMachine(rep),
+                    title: "Despachar a Analizador Físico"
+                  }] : [])
+                ]}
+              />
+            </UI.Row>
+          );
+        })}
+      </UI.Table>
     </div>
   );
 }
-

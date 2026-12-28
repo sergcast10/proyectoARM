@@ -3,15 +3,60 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import 'react-datepicker/dist/react-datepicker.css';
 import App from './App.jsx';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 
-// ✅ Silenciar errores inevitables de extensiones de Chrome (Message Channel)
+// 🛡️ Parche global contra Google Translate / Microsoft Edge y extensiones (prevenir removeChild NotFoundError en React)
+if (typeof Node === 'function' && Node.prototype) {
+  const originalRemoveChild = Node.prototype.removeChild;
+  Node.prototype.removeChild = function (child) {
+    if (!child || child.parentNode !== this) {
+      return child;
+    }
+    return originalRemoveChild.apply(this, arguments);
+  };
+
+  const originalInsertBefore = Node.prototype.insertBefore;
+  Node.prototype.insertBefore = function (newNode, refNode) {
+    if (refNode && refNode.parentNode !== this) {
+      return newNode;
+    }
+    return originalInsertBefore.apply(this, arguments);
+  };
+}
+
+// 🧹 Limpieza proactiva de cookies residuales en localhost (elimina error 431 Request Header Fields Too Large)
+try {
+  if (typeof document !== 'undefined' && document.cookie) {
+    const paths = ['/', '/api', ''];
+    const domains = ['', ';domain=localhost', ';domain=.localhost', ';domain=127.0.0.1'];
+    document.cookie.split(';').forEach(c => {
+      const eqPos = c.indexOf('=');
+      const name = eqPos > -1 ? c.substr(0, eqPos).trim() : c.trim();
+      if (name) {
+        paths.forEach(p => {
+          domains.forEach(d => {
+            document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=${p}${d}`;
+          });
+        });
+      }
+    });
+  }
+} catch (e) {
+  // Silencioso
+}
+
+// ✅ Silenciar errores inevitables de extensiones de Chrome (Message Channel / Web Vitals)
 const extensionErrors = [
   'message channel closed',
   'asynchronous response by returning true',
   'chrome.runtime',
   'Duplicate script ID \'fido2-page-script-registration\'',
   'Frame with ID 0 is showing error page',
-  'WebSocket is closed before the connection is established'
+  'WebSocket is closed before the connection is established',
+  'reportAllChanges',
+  'reading \'startTime\'',
+  'reading "startTime"'
 ];
 
 const silenceError = (err) => {
@@ -58,8 +103,21 @@ window.addEventListener('unhandledrejection', (event) => {
   }
 }, true);
 
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <QueryClientProvider client={queryClient}>
+      <App />
+      <ReactQueryDevtools initialIsOpen={false} />
+    </QueryClientProvider>
   </StrictMode>
-)
+);

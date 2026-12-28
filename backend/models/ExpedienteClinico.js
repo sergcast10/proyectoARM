@@ -46,4 +46,9 @@ const ExpedienteClinicoSchema = new mongoose.Schema({
   timestamps: true // crea createdAt y updatedAt automáticamente
 });
 
+ExpedienteClinicoSchema.index({ tenantId: 1, paciente: 1 });
+
+const tenantPlugin = require('../utils/tenantPlugin');
+ExpedienteClinicoSchema.plugin(tenantPlugin);
+
 module.exports = mongoose.model('ExpedienteClinico', ExpedienteClinicoSchema);

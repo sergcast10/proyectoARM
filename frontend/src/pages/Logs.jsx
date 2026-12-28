@@ -1,22 +1,15 @@
 import { obtenerLogs } from '@/api/logs';
-
-import SkeletonTable from '@/functions/skeletonTable';
 import { 
   ArrowPathIcon, 
   ClipboardDocumentListIcon, 
-  MagnifyingGlassIcon,
   ShieldCheckIcon,
   UserCircleIcon,
   FingerPrintIcon,
   CommandLineIcon
 } from '@heroicons/react/24/outline';
-import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-
-
-import { UIClasses } from '@/styles/UIClasses';import { UI } from '@/components/ui/UI';
-
+import { UI } from '@/components/ui/UI';
 
 export default function Logs() {
   const [logs, setLogs] = useState([]);
@@ -55,15 +48,14 @@ export default function Logs() {
       searchValue={filtro}
       onSearchChange={(e) => setFiltro(e.target.value)}
       actions={
-        <Motion.button 
-          whileHover={UIClasses.motion.hover}
-          whileTap={UIClasses.motion.tap}
+        <UI.Btn
+          variant="secondary"
+          icon={ArrowPathIcon}
           onClick={() => cargarLogs()}
-          className={UIClasses.buttons.secondary}
+          disabled={loading}
         >
-          <ArrowPathIcon className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
           Refrescar Bitácora
-        </Motion.button>
+        </UI.Btn>
       }
     >
       <UI.Table
@@ -94,7 +86,7 @@ export default function Logs() {
             </UI.Col>
             <UI.Col>
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-[0.8rem] bg-slate-900 border border-slate-800 flex items-center justify-center text-white font-black text-xs shadow-lg">
+                <div className="h-10 w-10 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-white font-black text-xs shadow-lg">
                   {log.nickname ? log.nickname.charAt(0).toUpperCase() : <UserCircleIcon className="w-5 h-5 opacity-40" />}
                 </div>
                 <div className="flex flex-col">
@@ -107,15 +99,16 @@ export default function Logs() {
             </UI.Col>
             <UI.Col>
               <div className="flex items-center gap-2">
-                <span className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border shadow-sm ${
-                  (log.action || '').toLowerCase().includes('creado') || (log.action || '').toLowerCase().includes('registrado') 
-                    ? 'bg-emerald-50 text-emerald-600 border-emerald-100' 
-                    : (log.action || '').toLowerCase().includes('eliminado') || (log.action || '').toLowerCase().includes('borrado')
-                    ? 'bg-rose-50 text-rose-600 border-rose-100'
-                    : 'bg-indigo-50 text-indigo-600 border-indigo-100'
-                }`}>
-                  {log.action || 'Acción de Sistema'}
-                </span>
+                <UI.Badge 
+                  variant={
+                    (log.action || '').toLowerCase().includes('creado') || (log.action || '').toLowerCase().includes('registrado') 
+                      ? 'success' 
+                      : (log.action || '').toLowerCase().includes('eliminado') || (log.action || '').toLowerCase().includes('borrado')
+                      ? 'danger'
+                      : 'info'
+                  }
+                  text={log.action || 'Acción de Sistema'}
+                />
                 <CommandLineIcon className="w-3.5 h-3.5 text-slate-300" />
               </div>
             </UI.Col>
@@ -133,6 +126,3 @@ export default function Logs() {
     </UI.Shell>
   );
 }
-
-
-

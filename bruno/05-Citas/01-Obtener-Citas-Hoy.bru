@@ -1,0 +1,15 @@
+meta {
+  name: 1. Obtener Citas de Hoy
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/citas/hoy
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}

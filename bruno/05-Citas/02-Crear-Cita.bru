@@ -1,0 +1,27 @@
+meta {
+  name: 2. Crear Cita Médica
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/citas
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "pacienteNombre": "Carlos Mendoza",
+    "medico": "Dr. Fernando Ruiz",
+    "fecha": "2026-08-25",
+    "hora": "10:30",
+    "motivo": "Consulta de Seguimiento y Revisión de Laboratorio",
+    "tipo": "presencial"
+  }
+}

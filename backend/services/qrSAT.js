@@ -2,7 +2,7 @@ const fs = require('fs');
 const xml2js = require('xml2js');
 const QRCode = require('qrcode');
 
-exports.extraerDatosTimbrado = async (xmlPath) => {
+const extraerDatosTimbrado = async (xmlPath) => {
   const xml = fs.readFileSync(xmlPath, 'utf8');
   const parser = new xml2js.Parser({ explicitArray: false });
 
@@ -27,6 +27,11 @@ const generarQRDesdeXML = async (xmlPath, factura, servicio) => {
   const qrBuffer = await QRCode.toBuffer(qrUrl);
 
   return qrBuffer;
+};
+
+module.exports = {
+  extraerDatosTimbrado,
+  generarQRDesdeXML
 };
 
  

@@ -1,482 +1,85 @@
 // components/CotizacionModal.jsx
-import { listaClientes } from "@/api/clientes";
-import { obtenerConfiguracion } from '@/api/configuracion';
-import { actualizarCotizacion, crearCotizacion, listarPacientesPorCliente } from "@/api/cotizaciones";
-import { listarMedicos } from '@/api/medicos';
-import { filtrarServiciosOrdenados } from '@/api/ordenes';
-import ModalGeneral from '@/functions/ModalGeneral';
-import ModalSeleccionado from '@/functions/ModalSeleccionado';
-import ModalTabla from '@/functions/ModalTabla';
 import CustomSelect from '@/components/ui/CustomSelect';
+import { UI } from '@/components/ui/UI';
+import ModalTabla from '@/components/ui/ModalTabla';
+import ClienteModal from '@/components/ClienteModal';
+import PacienteModal from '@/components/PacienteModal';
+import { useCotizacionModal } from '@/hooks/useCotizacionModal';
+import { UIClasses } from '@/styles/UIClasses';
 import { PlusCircleIcon, PlusIcon } from '@heroicons/react/24/solid';
-import { useEffect, useRef, useState, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
+import { UserPlusIcon, BuildingOfficeIcon, LockClosedIcon, CheckBadgeIcon } from '@heroicons/react/24/outline';
+import { useState } from 'react';
+import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
-import { UIClasses } from '../../src/styles/UIClasses';
+import { cambiarValidacionCotizacion } from '@/api/cotizaciones';
 
 export default function CotizacionModal({ isOpen, onClose, cotizacion = null }) {
+  // Detección de estado de bloqueo (validada o facturada)
+  const estaBloqueada = Boolean(cotizacion?.validada || cotizacion?.facturada);
+
+  // UI section toggles
+  const [mostrarCliente, setMostrarCliente] = useState(true);
+  const [mostrarMedico, setMostrarMedico] = useState(true);
+  const [mostrarServicios, setMostrarServicios] = useState(true);
+
+  // Estados para modales emergentes de captura rápida de Cliente y Paciente
+  const [isNuevoClienteModalOpen, setIsNuevoClienteModalOpen] = useState(false);
+  const [isNuevoPacienteModalOpen, setIsNuevoPacienteModalOpen] = useState(false);
+
+  // Hook principal de lógica de cotización
   const {
     register,
     handleSubmit,
     setValue,
     watch,
-    reset,
-    formState: { errors }
-  } = useForm({
-    defaultValues: cotizacion || {
-      fecha: new Date().toISOString().split('T')[0],
-      cliente: '',
-      medico: '',
-      servicio: '',
-      cantidad: 1,
-      observaciones: '',
-      modoCaptura: 'cantidad',
-      paciente: []
-    }
-  });
-
-  // UI toggles
-  const [mostrarCliente, setMostrarCliente] = useState(true);
-  const [mostrarMedico, setMostrarMedico] = useState(true);
-  const [mostrarServicios, setMostrarServicios] = useState(true);
-
-  // Data states
-  const [clientes, setClientes] = useState([]);
-  const [pacientesCliente, setPacientesCliente] = useState([]);
-  const [medicos, setMedicos] = useState([]);
-  const [servicios, setServicios] = useState([]);
-  const [configuracion, setConfiguracion] = useState(null);
-
-  // Table states
-  const [serviciosAgregados, setServiciosAgregados] = useState([]);
-  const [filaEditando, setFilaEditando] = useState(null);
-  const [filaTemporal, setFilaTemporal] = useState({});
-
-  // Watchers
-  const clienteId = watch('cliente');
-  const medicoId = watch('medico');
-  const modoCapturaActual = watch('modoCaptura');
-  const servicioId = watch('servicio');
-  const pacientesSeleccionados = watch('paciente') || [];
-  const cantidad = watch('cantidad');
-
-  // Abort controllers
-  const pacientesAbortRef = useRef(null);
-  const serviciosAbortRef = useRef(null);
-  const estaCargandoEdicion = useRef(false);
-
-  // Efecto para inicializar el formulario al editar
-  useEffect(() => {
-    if (isOpen && cotizacion && clientes.length > 0 && medicos.length > 0) {
-      estaCargandoEdicion.current = true;
-      
-      const clientIdResolve = clientes.find(c => c.nombre === cotizacion.clientNombre || c.nombre === cotizacion.cliente)?._id;
-      const medicoIdResolve = medicos.find(m => m.nombre === cotizacion.medico)?._id;
-      
-      reset({
-        ...cotizacion,
-        cliente: clientIdResolve ? String(clientIdResolve) : cotizacion.cliente,
-        medico: medicoIdResolve ? String(medicoIdResolve) : cotizacion.medico,
-        fecha: cotizacion.fechaCotizacion ? new Date(cotizacion.fechaCotizacion).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-      });
-
-      const productosExistentes = cotizacion.productos || cotizacion.servicios || [];
-      const serviciosMapeados = productosExistentes.map((p, index) => ({
-        id: p._id || `edit-${Date.now()}-${index}`,
-        medico: p.medico,
-        servicio: p.servicio,
-        precioUnitario: p.precioUnitario || p.precio || 0,
-        paciente: p.paciente || '',
-        cantidad: p.cantidad || 1,
-        total: p.total || 0
-      }));
-      setServiciosAgregados(serviciosMapeados);
-      
-      setTimeout(() => {
-        estaCargandoEdicion.current = false;
-      }, 100);
-    } else if (isOpen) {
-      reset({
-        fecha: new Date().toISOString().split('T')[0],
-        cliente: '',
-        medico: '',
-        servicio: '',
-        cantidad: 1,
-        observaciones: '',
-        modoCaptura: 'cantidad',
-        paciente: []
-      });
-      setServiciosAgregados([]);
-      estaCargandoEdicion.current = false;
-    }
-  }, [isOpen, cotizacion, reset, clientes, medicos]);
-
-  // Cargar clientes
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data } = await listaClientes();
-        setClientes(Array.isArray(data) ? data : []);
-      } catch (error) {
-        console.error('Error cargando clientes:', error);
-        setClientes([]);
-      }
-    })();
-  }, []);
-
-  // Cargar médicos
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data } = await listarMedicos();
-        setMedicos(Array.isArray(data) ? data : []);
-      } catch (error) {
-        console.error('Error cargando médicos:', error);
-        setMedicos([]);
-      }
-    })();
-  }, []);
-
-  // Actualizar pacientes cuando cambia cliente
-  useEffect(() => {
-    if (!estaCargandoEdicion.current) {
-      setPacientesCliente([]);
-      setValue('paciente', []);       
-      setValue('servicio', '');       
-      setServicios([]);
-    }
-
-    if (!clienteId) {
-      if (modoCapturaActual === 'cantidad' && !estaCargandoEdicion.current) setValue('cantidad', 1);
-      return;
-    }
-
-    if (pacientesAbortRef.current) pacientesAbortRef.current.abort();
-    const controller = new AbortController();
-    pacientesAbortRef.current = controller;
-
-    (async () => {
-      try {
-        const { data } = await listarPacientesPorCliente(clienteId, {
-          signal: controller.signal
-        });
-        const lista = Array.isArray(data) ? data : [];
-        setPacientesCliente(lista);
-
-        if (!estaCargandoEdicion.current) {
-          if (modoCapturaActual === 'paciente') {
-            setValue('cantidad', lista.length || 1);
-          } else {
-            setValue('cantidad', 1);
-          }
-        }
-      } catch (error) {
-        if (error?.name !== 'AbortError') {
-          console.error('Error cargando pacientes:', error);
-          setPacientesCliente([]);
-        }
-      }
-    })();
-
-    return () => controller.abort();
-  }, [clienteId, modoCapturaActual, setValue]);
-
-  // Cargar configuración al abrir
-  useEffect(() => {
-    if (isOpen) {
-      (async () => {
-        try {
-          const res = await obtenerConfiguracion();
-          setConfiguracion(res.data);
-        } catch (error) {
-          console.error('Error cargando configuración:', error);
-        }
-      })();
-    }
-  }, [isOpen]);
-
-  // Cargar servicios filtrados
-  useEffect(() => {
-    const medicoEfectivo = (filaEditando !== null && filaTemporal.medico) 
-      ? filaTemporal.medico 
-      : medicoId;
-
-    if (!clienteId || !medicoEfectivo) {
-      if (!estaCargandoEdicion.current) setServicios([]);
-      return;
-    }
-
-    if (serviciosAbortRef.current) serviciosAbortRef.current.abort();
-    const controller = new AbortController();
-    serviciosAbortRef.current = controller;
-
-    (async () => {
-      try {
-        let nombreCliente = clientes.find(c => String(c._id) === String(clienteId))?.nombre;
-        let nombreMedico = medicos.find(m => String(m._id) === String(medicoEfectivo))?.nombre || (typeof medicoEfectivo === 'string' ? medicoEfectivo : null);
-
-        if (!nombreCliente && cotizacion && String(cotizacion.cliente) === String(clienteId)) nombreCliente = cotizacion.cliente;
-        if (!nombreMedico && cotizacion && cotizacion.medico === medicoEfectivo) nombreMedico = cotizacion.medico;
-
-        if (!nombreCliente || !nombreMedico) {
-          console.log('⏳ Esperando datos para filtrar servicios...', { nombreCliente, nombreMedico });
-          return;
-        }
-
-        const { data } = await filtrarServiciosOrdenados(
-          { cliente: nombreCliente, medico: nombreMedico }, 
-          { signal: controller.signal }
-        );
-
-        setServicios(Array.isArray(data) ? data : []);
-      } catch (error) {
-        if (error?.name !== 'AbortError') {
-          console.error('Error cargando servicios:', error);
-          setServicios([]);
-        }
-      }
-    })();
-
-    return () => controller.abort();
-  }, [clienteId, medicoId, filaEditando, filaTemporal.medico, clientes, medicos, cotizacion]);
-
-  // Handlers
-  const onChangeHandlers = {
-    modoCaptura: (valor) => {
-      setValue('modoCaptura', valor);
-      if (valor === 'paciente') {
-        const pacientesSeleccionadosCount = (watch('paciente') || []).length;
-        setValue('cantidad', pacientesSeleccionadosCount > 0 ? pacientesSeleccionadosCount : (pacientesCliente.length || 1));
-      } else {
-        setValue('cantidad', 1);
-      }
-    },
-    paciente: (valoresSeleccionados) => {
-      const seleccion = Array.isArray(valoresSeleccionados) ? valoresSeleccionados : [];
-      setValue('paciente', seleccion);
-      if (modoCapturaActual === 'paciente') {
-        setValue('cantidad', seleccion.length || 1);
-      }
-    },
-    cliente: (valor) => {
-      setValue('cliente', String(valor || ''));
-    },
-    medico: (valor) => {
-      setValue('medico', String(valor || ''));
-    },
-    servicio: (valor) => {
-      setValue('servicio', String(valor || ''));
-    }
-  };
-
-  // Agregar servicio a la tabla
-  const agregarServicio = () => {
-    const servicioId = String(watch('servicio') || '');
-    const cantidadVal = parseFloat(watch('cantidad')) || 1;
-
-    if (!medicoId) {
-      alert('Selecciona un médico primero');
-      return;
-    }
-    
-    if (!servicioId) {
-      alert('Selecciona un servicio');
-      return;
-    }
-
-    const servicioSeleccionado = servicios.find(s => String(s._id) === servicioId);
-    const medicoSeleccionado = medicos.find(m => String(m._id) === String(medicoId));
-
-    if (!servicioSeleccionado) {
-      alert('Servicio no encontrado');
-      return;
-    }
-
-    let nuevoServicio = {};
-
-    if (modoCapturaActual === 'paciente') {
-      // Modo paciente: crear un servicio por cada paciente seleccionado
-      if (pacientesSeleccionados.length === 0) {
-        alert('Selecciona al menos un paciente');
-        return;
-      }
-
-      pacientesSeleccionados.forEach(pacienteId => {
-        const pacienteSeleccionado = pacientesCliente.find(p => String(p._id) === String(pacienteId));
-        
-        if (pacienteSeleccionado) {
-          nuevoServicio = {
-            id: `${Date.now()}-${pacienteId}`,
-            medico: medicoSeleccionado?.nombre || 'Médico no especificado',
-            servicio: servicioSeleccionado.nombre,
-            precioUnitario: parseFloat((Number(servicioSeleccionado.precio) || 0).toFixed(2)),
-            paciente: pacienteSeleccionado.nombre,
-            cantidad: 1,
-            total: parseFloat((Number(servicioSeleccionado.precio) || 0).toFixed(2))
-          };
-          setServiciosAgregados(prev => [...prev, nuevoServicio]);
-        }
-      });
-      
-      // Limpiar selección de pacientes después de agregar
-      setValue('paciente', []);
-    } else {
-      // Modo cantidad: agregar un solo servicio con la cantidad especificada
-      nuevoServicio = {
-        id: Date.now(),
-        medico: medicoSeleccionado?.nombre || 'Médico no especificado',
-        servicio: servicioSeleccionado.nombre,
-        precioUnitario: parseFloat((Number(servicioSeleccionado.precio) || 0).toFixed(2)),
-        cantidad: cantidadVal,
-        total: parseFloat(((Number(servicioSeleccionado.precio) || 0) * cantidadVal).toFixed(2))
-      };
-      setServiciosAgregados(prev => [...prev, nuevoServicio]);
-    }
-
-    // Limpiar campo de servicio después de agregar
-    setValue('servicio', '');
-    
-    // Resetear cantidad a 1 (o al número de pacientes si es modo paciente)
-    if (modoCapturaActual === 'paciente') {
-      setValue('cantidad', pacientesCliente.length || 1);
-    } else {
-      setValue('cantidad', 1);
-    }
-  };
-
-  const eliminarServicio = (index) => {
-    setServiciosAgregados(prev => prev.filter((__, i) => i !== index));
-  };
-
-  const iniciarEdicion = (index) => {
-    const fila = serviciosAgregados[index];
-    setFilaEditando(index);
-    setFilaTemporal({ ...fila });
-  };
-
-  const actualizarCampoFila = (campo, valor) => {
-    setFilaTemporal(prev => {
-      const nuevo = { ...prev, [campo]: valor };
-      
-      if (campo === 'servicio') {
-        const servObj = servicios.find(s => s.nombre === valor);
-        if (servObj) {
-          nuevo.precioUnitario = parseFloat(Number(servObj.precio).toFixed(2)) || 0;
-        }
-      }
-
-      if (campo === 'precioUnitario' || campo === 'cantidad' || campo === 'servicio') {
-        const pU = Number(nuevo.precioUnitario) || 0;
-        const cant = Number(nuevo.cantidad) || 1;
-        nuevo.total = parseFloat((pU * cant).toFixed(2));
-      }
-
-      return nuevo;
-    });
-  };
-
-  const guardarEdicion = () => {
-    if (filaEditando !== null) {
-      setServiciosAgregados(prev => {
-        const copia = [...prev];
-        const pU = Number(filaTemporal.precioUnitario) || 0;
-        const cant = Number(filaTemporal.cantidad) || 1;
-        copia[filaEditando] = { ...filaTemporal, precioUnitario: pU, cantidad: cant, total: parseFloat((pU * cant).toFixed(2)) };
-        return copia;
-      });
-      cancelarEdicion();
-    }
-  };
-
-  const cancelarEdicion = () => {
-    setFilaEditando(null);
-    setFilaTemporal({});
-  };
-
-  // Totales optimizados con useMemo
-  const { subtotal, iva, total } = useMemo(() => {
-    const st = serviciosAgregados.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-    const iv = st * 0.16;
-    return {
-      subtotal: st,
-      iva: iv,
-      total: st + iv
-    };
-  }, [serviciosAgregados]);
-
-  // Submit
-  const onSubmit = async (data) => {
-    const nombreCliente = clientes.find(c => String(c._id) === String(data.cliente))?.nombre || data.cliente;
-    const nombreMedico = medicos.find(m => String(m._id) === String(data.medico))?.nombre || data.medico;
-
-    const cotizacionFinal = {
-      fechaCotizacion: new Date(data.fecha).toISOString(),
-      cliente: nombreCliente,
-      medico: nombreMedico,
-      modoCaptura: data.modoCaptura,
-      productos: serviciosAgregados.map(p => ({
-        paciente: p.paciente,
-        medico: p.medico,
-        servicio: p.servicio,
-        precioUnitario: p.precioUnitario,
-        cantidad: p.cantidad,
-        total: p.total
-      })),
-      subtotales: subtotal,
-      ivaPorcentaje: 16,
-      iva: iva,
-      total: total,
-      observaciones: data.observaciones,
-      activo: true
-    };
-
-    try {
-      if (cotizacion?._id) {
-        await actualizarCotizacion(cotizacion._id, cotizacionFinal);
-        Swal.fire({ icon: 'success', title: 'Actualizado', text: 'Cotización actualizada correctamente' });
-      } else {
-        await crearCotizacion(cotizacionFinal);
-        Swal.fire({ icon: 'success', title: 'Generado', text: 'Cotización generada correctamente' });
-      }
-      onClose();
-    } catch (error) {
-      console.error('Error al guardar cotización:', error);
-      Swal.fire({ icon: 'error', title: 'Error', text: error.response?.data?.message || 'No se pudo guardar la cotización' });
-    }
-  };
+    errors,
+    clientes,
+    pacientesCliente,
+    medicos,
+    servicios,
+    serviciosAgregados,
+    filaEditando,
+    filaTemporal,
+    medicoId,
+    modoCapturaActual,
+    servicioId,
+    pacientesSeleccionados,
+    cantidad,
+    ivaPorcentaje,
+    filtrarPorIva,
+    setFiltrarPorIva,
+    subtotal,
+    iva,
+    total,
+    onChangeHandlers,
+    agregarServicio,
+    eliminarServicio,
+    iniciarEdicion,
+    actualizarCampoFila,
+    guardarEdicion,
+    cancelarEdicion,
+    recargarClientes,
+    recargarPacientes,
+    onSubmit
+  } = useCotizacionModal({ isOpen, onClose, cotizacion });
 
   // Campos dinámicos Cliente
   const camposCliente = modoCapturaActual === 'paciente'
-      ? ['modoCaptura', 'cliente', 'paciente']
-      : ['modoCaptura', 'cliente', 'cantidad'];
+    ? ['modoCaptura', 'cliente', 'paciente']
+    : ['modoCaptura', 'cliente', 'cantidad'];
 
   // Columnas dinámicas tabla
   const columnasTabla = [
-    { 
-      key: 'medico', 
-      label: 'MÉDICO', 
-      tipo: 'select', 
-      opciones: medicos.map(m => ({ nombre: m.nombre })) 
-    },
-    { 
-      key: 'servicio', 
-      label: 'SERVICIO', 
-      tipo: 'select', 
-      opciones: servicios.map(s => ({ nombre: s.nombre })) 
-    },
+    { key: 'medico', label: 'MÉDICO', tipo: 'select', opciones: medicos.map(m => ({ nombre: m.nombre })) },
+    { key: 'servicio', label: 'SERVICIO', tipo: 'select', opciones: servicios.map(s => ({ nombre: s.nombre })) },
     { key: 'precioUnitario', label: 'PRECIO UNITARIO', tipo: 'number' },
     ...(modoCapturaActual === 'paciente'
-      ? [{ 
-          key: 'paciente', 
-          label: 'PACIENTE', 
-          tipo: 'select', 
-          opciones: pacientesCliente.map(p => ({ nombre: p.nombre })) 
-        }]
+      ? [{ key: 'paciente', label: 'PACIENTE', tipo: 'select', opciones: pacientesCliente.map(p => ({ nombre: p.nombre })) }]
       : [{ key: 'cantidad', label: 'CANTIDAD', tipo: 'number' }]),
     { key: 'total', label: 'TOTAL', tipo: 'number' }
   ];
 
-  // Footer fjo optimizado
+  // Footer fijo
   const footer = (
     <div className="flex flex-col md:flex-row justify-between items-center gap-6 w-full">
       <div className="flex flex-wrap gap-x-8 gap-y-2 items-center">
@@ -485,7 +88,7 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion = null }) 
           <span className="text-sm font-bold text-slate-600">${subtotal.toFixed(2)}</span>
         </div>
         <div className="flex flex-col">
-          <span className={UIClasses.text.monospaceTiny}>IVA (16%)</span>
+          <span className={UIClasses.text.monospaceTiny}>IVA ({ivaPorcentaje}%)</span>
           <span className="text-sm font-bold text-slate-600">${iva.toFixed(2)}</span>
         </div>
         <div className="flex flex-col bg-indigo-50 px-4 py-1 rounded-xl border border-indigo-100">
@@ -494,136 +97,317 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion = null }) 
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" onClick={onClose} className={UIClasses.buttons.secondary}>
-          Cancelar
-        </button>
-        <button type="submit" form="formCotizacion" className={UIClasses.buttons.primary}>
-          {cotizacion ? 'Actualizar Cotización' : 'Generar Cotización'}
-        </button>
+        <UI.Btn type="button" onClick={onClose} variant="secondary">
+          {estaBloqueada ? 'Cerrar' : 'Cancelar'}
+        </UI.Btn>
+
+        {!estaBloqueada && cotizacion?._id && (
+          <UI.Btn 
+            type="button" 
+            variant="success"
+            className="flex items-center gap-1.5"
+            onClick={async () => {
+              const confirm = await Swal.fire({
+                title: '¿Validar cotización?',
+                html: `¿Deseas <b>validar y proteger</b> esta cotización?<br><br><span class="text-xs text-slate-500">Una vez validada, quedará <b>bloqueada contra modificaciones</b> para proceder a facturación o contratación formal.</span>`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#4f46e5',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Sí, validar y proteger',
+                cancelButtonText: 'Cancelar'
+              });
+
+              if (confirm.isConfirmed) {
+                try {
+                  await cambiarValidacionCotizacion(cotizacion._id, true);
+                  toast.success('Cotización validada con éxito. Ya no podrá modificarse.');
+                  onClose();
+                } catch (e) {
+                  toast.error(e.response?.data?.message || 'Error al validar cotización');
+                }
+              }
+            }}
+            title="Validar y bloquear modificaciones"
+          >
+            <CheckBadgeIcon className="w-4 h-4" />
+            Validar Cotización
+          </UI.Btn>
+        )}
+
+        {estaBloqueada ? (
+          <UI.Btn type="button" disabled variant="secondary" className="opacity-70 cursor-not-allowed flex items-center gap-1.5 bg-slate-100 text-slate-500 border border-slate-300">
+            <LockClosedIcon className="w-4 h-4 text-amber-600" />
+            Cotización Validada (Protegida)
+          </UI.Btn>
+        ) : (
+          <UI.Btn type="submit" form="formCotizacion" variant="primary">
+            {cotizacion ? 'Actualizar Cotización' : 'Generar Cotización'}
+          </UI.Btn>
+        )}
       </div>
     </div>
   );
 
   return (
-    <ModalGeneral 
-      titulo={cotizacion ? 'Editar Cotización' : 'Nueva Cotización'} 
+    <UI.ModalGeneral 
+      titulo={estaBloqueada ? 'Ver Cotización (Validada / Bloqueada)' : (cotizacion ? 'Editar Cotización' : 'Nueva Cotización')} 
       mostrar={isOpen} 
       onClose={onClose} 
       footer={footer}
-      onSubmit={handleSubmit(onSubmit)} 
+      onSubmit={estaBloqueada ? (e) => e?.preventDefault?.() : handleSubmit(onSubmit)} 
       formId="formCotizacion" 
-      useForm={true}
+      useForm={!estaBloqueada}
     >
       <div className={UIClasses.layout.pageContainer}>
+        {/* Banner de bloqueo si está validada o facturada */}
+        {estaBloqueada && (
+          <div className="flex items-center gap-3.5 p-4 bg-gradient-to-r from-amber-50 to-amber-100/60 border border-amber-300 rounded-2xl text-amber-900 shadow-sm">
+            <div className="p-2.5 bg-white rounded-xl text-amber-700 shadow-sm border border-amber-200 shrink-0">
+              <LockClosedIcon className="w-6 h-6 text-amber-600" />
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center gap-2">
+                <h4 className="text-xs font-black uppercase tracking-wider text-amber-900">
+                  Cotización {cotizacion?.facturada ? 'Facturada' : 'Validada Oficialmente'}
+                </h4>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-200 text-amber-800">
+                  Bloqueada contra cambios
+                </span>
+              </div>
+              <p className="text-xs text-amber-800/90 mt-0.5">
+                Esta cotización ya fue validada para su procesamiento fiscal o contractual. No puede ser modificada.
+              </p>
+            </div>
+            {cotizacion?.fechaValidacion && (
+              <div className="text-right shrink-0">
+                <span className="text-[10px] font-bold text-amber-700 block uppercase">Validada el:</span>
+                <span className="text-xs font-mono font-black text-amber-900 bg-white/90 px-2 py-0.5 rounded-lg border border-amber-200">
+                  {new Date(cotizacion.fechaValidacion).toLocaleDateString('es-MX')}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+        {/* Barra de creación rápida: Cliente / Paciente sin salir */}
+        {!estaBloqueada && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-gradient-to-r from-indigo-50/70 via-slate-50 to-emerald-50/70 rounded-2xl border border-slate-200/80 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+              <div>
+                <p className="text-xs font-bold text-slate-800 tracking-tight">Captura Rápida Directa</p>
+                <p className="text-[11px] text-slate-500">Registra un nuevo cliente o paciente sin salir de esta cotización</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsNuevoClienteModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-700 bg-white hover:bg-indigo-50 active:scale-95 rounded-xl border border-indigo-200 transition-all shadow-sm"
+                title="Dar de alta un nuevo cliente fiscal o comercial"
+              >
+                <BuildingOfficeIcon className="w-4 h-4 text-indigo-600" />
+                + Nuevo Cliente
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsNuevoPacienteModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-700 bg-white hover:bg-emerald-50 active:scale-95 rounded-xl border border-emerald-200 transition-all shadow-sm"
+                title="Dar de alta un nuevo paciente / expediente"
+              >
+                <UserPlusIcon className="w-4 h-4 text-emerald-600" />
+                + Nuevo Paciente
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Datos del Cliente */}
-        <ModalSeleccionado titulo="Datos del Cliente" campos={camposCliente} mostrar={mostrarCliente} 
-          setMostrar={setMostrarCliente} register={register} errors={errors} watch={watch}
+        <UI.ModalSeleccionado 
+          titulo="Datos del Cliente" 
+          campos={camposCliente} 
+          mostrar={mostrarCliente} 
+          setMostrar={setMostrarCliente} 
+          register={register} 
+          setValue={setValue}
+          errors={errors} 
+          watch={watch}
+          readOnlyFields={estaBloqueada ? camposCliente : []}
           tiposCampo={{ modoCaptura: 'radio', cliente: 'select', paciente: 'select', cantidad: 'number'}}
+          labels={{ modoCaptura: 'Modo Captura', cliente: 'Cliente (Opcional)', paciente: 'Seleccionar Paciente(s)', cantidad: 'Cantidad' }}
           selects={{
             modoCaptura: [
               { id: 'cantidad', nombre: 'Por Cantidad' },
               { id: 'paciente', nombre: 'Por Paciente' }
             ],
-            cliente: clientes.map(c => ({ id: String(c._id), nombre: c.nombre })),
+            cliente: [{ id: '', nombre: 'Sin Cliente (Público General)' }, ...clientes.map(c => ({ id: String(c._id), nombre: c.nombre }))],
             paciente: pacientesCliente.map(p => ({ id: String(p._id), nombre: p.nombre }))
           }}
           onChangeHandlers={onChangeHandlers}
         />
 
         {/* Datos del Médico */}
-        <ModalSeleccionado titulo="Datos del Médico" campos={['medico']} mostrar={mostrarMedico}
-          setMostrar={setMostrarMedico} register={register} errors={errors} watch={watch}
+        <UI.ModalSeleccionado 
+          titulo="Datos del Médico" 
+          campos={['medico']} 
+          mostrar={mostrarMedico}
+          setMostrar={setMostrarMedico} 
+          register={register} 
+          setValue={setValue}
+          errors={errors} 
+          watch={watch}
+          readOnlyFields={estaBloqueada ? ['medico'] : []}
           tiposCampo={{ medico: 'select' }}
+          labels={{ medico: 'Médico' }}
           selects={{
             medico: medicos.map(m => ({ id: String(m._id), nombre: `${m.nombre} - ${m.especialidad}` }))
           }}
           onChangeHandlers={onChangeHandlers}
         />
 
-        {/* Sección para agregar servicio (Optimizada) */}
-        <div className={UIClasses.utils.cardWhite}>
-          <div className={UIClasses.modals.sectionHeader} onClick={() => setMostrarServicios(!mostrarServicios)}>
-            <h3 className={UIClasses.modals.sectionTitle}>Agregar Servicio</h3>
-            <div className={UIClasses.modals.selection.toggle}>
-              {mostrarServicios ? '▾' : '▸'}
+        {/* Sección para agregar servicio (Solo si no está validada/bloqueada) */}
+        {!estaBloqueada && (
+          <div className={UIClasses.utils.cardWhite}>
+            <div className={UIClasses.modals.sectionHeader} onClick={() => setMostrarServicios(!mostrarServicios)}>
+              <h3 className={UIClasses.modals.sectionTitle}>Agregar Servicio</h3>
+              <div className={UIClasses.modals.selection.toggle}>
+                {mostrarServicios ? '▾' : '▸'}
+              </div>
             </div>
-          </div>
 
-          {mostrarServicios && (
-            <div className="space-y-6 mt-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <CustomSelect
-                  label="Servicio"
-                  value={watch('servicio') || ''}
-                  onChange={onChangeHandlers.servicio}
-                  options={servicios.map(s => ({ value: s._id, label: `${s.nombre} — $${Number(s.precio).toFixed(2)}` }))}
-                  error={errors.servicio?.message}
-                />
+            {mostrarServicios && (
+              <div className="space-y-6 mt-4">
+                {/* Selector de IVA y Filtro */}
+                <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-800">Tasa de IVA para Cotización</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-700">
+                          {ivaPorcentaje}%
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {filtrarPorIva 
+                          ? 'Mostrando únicamente servicios registrados con esta tasa de IVA.' 
+                          : 'Catálogo completo habilitado (aplica el IVA seleccionado a los cálculos).'}
+                      </p>
+                    </div>
+                  </div>
 
-                {modoCapturaActual === 'paciente' && pacientesSeleccionados.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <label className={UIClasses.forms.label}>
-                      Pacientes seleccionados ({pacientesSeleccionados.length})
+                  <div className="flex flex-wrap items-center gap-3">
+                    {/* Botón switch para activar/desactivar filtro de catálogo */}
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-sm text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                      <input 
+                        type="checkbox" 
+                        checked={filtrarPorIva} 
+                        onChange={(e) => setFiltrarPorIva(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
+                      />
+                      <span>Filtrar servicios por este IVA</span>
                     </label>
-                    <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-100 max-h-32 overflow-y-auto">
-                      {pacientesSeleccionados.map(pacienteId => {
-                        const paciente = pacientesCliente.find(p => String(p._id) === String(pacienteId));
-                        return paciente ? (
-                          <span 
-                            key={pacienteId} 
-                            className={UIClasses.text.badgeMono + " bg-white border-slate-200 text-slate-600"}
+
+                    {/* Selector de tasas */}
+                    <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+                      {[
+                        { valor: 16, label: '16%' },
+                        { valor: 8, label: '8%' },
+                        { valor: 7, label: '7%' },
+                        { valor: 0, label: '0%' }
+                      ].map(tasa => {
+                        const activo = Number(ivaPorcentaje) === tasa.valor;
+                        return (
+                          <button
+                            key={tasa.valor}
+                            type="button"
+                            onClick={() => onChangeHandlers.ivaPorcentaje(tasa.valor)}
+                            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                              activo
+                                ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
+                                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                            }`}
+                            title={`Seleccionar IVA ${tasa.valor}%`}
                           >
-                            {paciente.nombre}
-                          </span>
-                        ) : null;
+                            {tasa.label}
+                          </button>
+                        );
                       })}
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
 
-              {servicioId && (
-                <div className={UIClasses.utils.highlightCard + " !mb-0"}>
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <span className="text-sm font-black text-indigo-600 uppercase">
-                        {servicios.find(s => String(s._id) === servicioId)?.nombre}
-                      </span>
-                      <p className="text-xs text-slate-500 font-medium">
-                        Precio: ${Number(servicios.find(s => String(s._id) === servicioId)?.precio || 0).toFixed(2)}
-                      </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <CustomSelect
+                    label={filtrarPorIva ? `Servicio (Filtrado con IVA ${ivaPorcentaje}%)` : 'Servicio (Catálogo general)'}
+                    value={watch('servicio') || ''}
+                    onChange={onChangeHandlers.servicio}
+                    options={servicios.map(s => ({ value: s._id, label: `${s.nombre} — $${Number(s.precio).toFixed(2)}` }))}
+                    error={errors.servicio?.message}
+                  />
+
+                  {modoCapturaActual === 'paciente' && pacientesSeleccionados.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <label className={UIClasses.forms.label}>
+                        Pacientes seleccionados ({pacientesSeleccionados.length})
+                      </label>
+                      <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-100 max-h-32 overflow-y-auto">
+                        {pacientesSeleccionados.map(pacienteId => {
+                          const paciente = pacientesCliente.find(p => String(p._id) === String(pacienteId));
+                          return paciente ? (
+                            <span key={pacienteId} className={UIClasses.text.badgeMono + " bg-white border-slate-200 text-slate-600"}>
+                              {paciente.nombre}
+                            </span>
+                          ) : null;
+                        })}
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className={UIClasses.text.description}>
-                        {modoCapturaActual === 'cantidad' ? `Cantidad: ${cantidad}` : `${pacientesSeleccionados.length} paciente(s)`}
-                      </p>
-                      <p className={UIClasses.text.title}>
-                        Total: ${(
-                          (Number(servicios.find(s => String(s._id) === servicioId)?.precio || 0) * 
-                          (modoCapturaActual === 'paciente' ? pacientesSeleccionados.length : cantidad))
-                        ).toFixed(2)}
-                      </p>
+                  )}
+                </div>
+
+                {servicioId && (
+                  <div className={UIClasses.utils.highlightCard + " !mb-0"}>
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <span className="text-sm font-black text-indigo-600 uppercase">
+                          {servicios.find(s => String(s._id) === servicioId)?.nombre}
+                        </span>
+                        <p className="text-xs text-slate-500 font-medium">
+                          Precio: ${Number(servicios.find(s => String(s._id) === servicioId)?.precio || 0).toFixed(2)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className={UIClasses.text.description}>
+                          {modoCapturaActual === 'cantidad' ? `Cantidad: ${cantidad}` : `${pacientesSeleccionados.length} paciente(s)`}
+                        </p>
+                        <p className={UIClasses.text.title}>
+                          Total: ${(
+                            (Number(servicios.find(s => String(s._id) === servicioId)?.precio || 0) * 
+                            (modoCapturaActual === 'paciente' ? pacientesSeleccionados.length : cantidad))
+                          ).toFixed(2)}
+                        </p>
+                      </div>
                     </div>
                   </div>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={agregarServicio}
+                    disabled={!servicioId || !medicoId}
+                    className={UIClasses.buttons.primary}
+                  >
+                    <PlusIcon className="w-5 h-5 mr-2" />
+                    Agregar a la tabla
+                  </button>
                 </div>
-              )}
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={agregarServicio}
-                  disabled={!servicioId || !medicoId}
-                  className={UIClasses.buttons.primary}
-                >
-                  <PlusIcon className="w-5 h-5 mr-2" />
-                  Agregar a la tabla
-                </button>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
-        {/* Tabla de servicios agregados (Optimizada) */}
+        {/* Tabla de servicios agregados */}
         <div className={UIClasses.utils.cardWhite + " !p-0 overflow-hidden"}>
           <div className="px-6 py-4 bg-slate-50/50 border-b border-slate-100 flex justify-between items-center">
             <h3 className={UIClasses.modals.sectionTitle}>
@@ -639,8 +423,9 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion = null }) 
             actualizarCampoFila={actualizarCampoFila} 
             guardarEdicionFila={guardarEdicion}
             cancelarEdicionFila={cancelarEdicion} 
-            onEliminar={(fila, index) => eliminarServicio(index)}
-            handleEditarFila={(fila, index) => iniciarEdicion(index)}
+            onEliminar={eliminarServicio}
+            handleEditarFila={iniciarEdicion}
+            mostrarAcciones={!estaBloqueada}
             formateadores={{
               precioUnitario: valor => `$${Number(valor).toFixed(2)}`,
               total: valor => `$${Number(valor).toFixed(2)}`
@@ -656,10 +441,40 @@ export default function CotizacionModal({ isOpen, onClose, cotizacion = null }) 
           )}
         </div>
       </div>
-    </ModalGeneral>
+
+      {/* Modales emergentes para captura rápida de Cliente y Paciente */}
+      {isNuevoClienteModalOpen && (
+        <ClienteModal
+          isOpen={isNuevoClienteModalOpen}
+          onClose={() => setIsNuevoClienteModalOpen(false)}
+          onGuardadoExitoso={async (nuevoCliente) => {
+            if (nuevoCliente?._id) {
+              await recargarClientes(nuevoCliente._id);
+              toast.success(`Cliente "${nuevoCliente.nombre}" registrado y seleccionado`);
+            } else {
+              await recargarClientes();
+            }
+            setIsNuevoClienteModalOpen(false);
+          }}
+        />
+      )}
+
+      {isNuevoPacienteModalOpen && (
+        <PacienteModal
+          isOpen={isNuevoPacienteModalOpen}
+          onClose={() => setIsNuevoPacienteModalOpen(false)}
+          onGuardadoExitoso={async (nuevoPaciente) => {
+            if (nuevoPaciente?._id) {
+              await recargarPacientes(nuevoPaciente._id);
+              const nombreCompleto = `${nuevoPaciente.nombre} ${nuevoPaciente.apellidoPaterno || ''}`.trim();
+              toast.success(`Paciente "${nombreCompleto}" registrado y seleccionado`);
+            } else {
+              await recargarPacientes();
+            }
+            setIsNuevoPacienteModalOpen(false);
+          }}
+        />
+      )}
+    </UI.ModalGeneral>
   );
 }
-
-
-
-

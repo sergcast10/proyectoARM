@@ -1,7 +1,15 @@
 const joi = require('joi');
 
 const pacienteSchema = joi.object({
-  clienteId: joi.string().length(24).allow('', null).optional().messages({
+  clienteId: joi.custom((value, helpers) => {
+    if (!value) return value;
+    if (typeof value === 'object') {
+      const extracted = value._id || value.value || value.id;
+      if (extracted && /^[0-9a-fA-F]{24}$/.test(String(extracted))) return String(extracted);
+    }
+    if (typeof value === 'string' && (/^[0-9a-fA-F]{24}$/.test(value) || value === '')) return value;
+    return helpers.error('string.length');
+  }).allow('', null).optional().messages({
     'string.base': 'El ID del cliente debe ser una cadena',
     'string.length': 'El ID del cliente debe tener 24 caracteres'
   }),
@@ -18,7 +26,7 @@ const pacienteSchema = joi.object({
     'date.less': 'La fecha de nacimiento no puede ser futura',
     'any.required': 'Fecha de nacimiento es obligatoria'
   }),
-  telefono: joi.string().allow('', null).optional(),
+  telefono: joi.alternatives().try(joi.string(), joi.number()).allow('', null).optional(),
   direccion: joi.string().allow('', null).optional(),
   entidadFederativa: joi.string().allow('', null).optional(),
   municipio: joi.string().allow('', null).optional(),

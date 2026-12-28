@@ -1,6 +1,6 @@
 import { UIClasses } from '@/styles/UIClasses';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
-import { motion as Motion } from 'framer-motion';
+import { UI } from './UI';
 
 export default function TablePagination({ currentPage, totalPages, onPageChange }) {
   if (totalPages <= 1) return null;
@@ -58,10 +58,11 @@ export default function TablePagination({ currentPage, totalPages, onPageChange 
             </button>
             
             {getPages().map((page) => (
-              <Motion.button
+              <UI.AnimatedBox
                 key={page}
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.95 }}
+                as="button"
+                whileHover={UIClasses.motion.hover}
+                whileTap={UIClasses.motion.tap}
                 onClick={() => onPageChange(page)}
                 className={`${styles.pageButtonBase} ${
                   currentPage === page
@@ -70,7 +71,7 @@ export default function TablePagination({ currentPage, totalPages, onPageChange 
                 }`}
               >
                 {page}
-              </Motion.button>
+              </UI.AnimatedBox>
             ))}
 
             <button

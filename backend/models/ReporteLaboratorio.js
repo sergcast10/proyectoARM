@@ -158,4 +158,7 @@ const ReporteLaboratorioSchema = new mongoose.Schema({
 ReporteLaboratorioSchema.index({ paciente: 1, fechaOrden: -1 });
 ReporteLaboratorioSchema.index({ estado: 1 });
 
+const tenantPlugin = require('../utils/tenantPlugin');
+ReporteLaboratorioSchema.plugin(tenantPlugin);
+
 module.exports = mongoose.model('ReporteLaboratorio', ReporteLaboratorioSchema);

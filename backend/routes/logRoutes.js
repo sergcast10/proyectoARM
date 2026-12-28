@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const Log = require('../models/log');
+const { permitirRoles } = require('../middleware/validar');
 
 // Ruta para obtener logs paginados
 router.get('/', async (req, res) => {
@@ -40,8 +41,8 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Ruta para limpiar logs antiguos
-router.delete('/clear', async (req, res) => {
+// Ruta para limpiar logs antiguos (solo admin / superadmin)
+router.delete('/clear', permitirRoles('admin', 'superadmin'), async (req, res) => {
     try {
         await Log.deleteMany({});
         res.json({ message: 'Bitácora limpiada correctamente' });

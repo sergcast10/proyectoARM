@@ -1,8 +1,68 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es" class="notranslate" translate="no">
   <head>
     <meta charset="UTF-8" />
-    <title>Mi App</title>
+    <meta name="google" content="notranslate" />
+    <script>
+      // 🛡️ Parche defensivo para Google Translate y extensiones de navegador (prevenir removeChild NotFoundError en React)
+      (function() {
+        if (typeof Node === 'function' && Node.prototype) {
+          var origRemove = Node.prototype.removeChild;
+          Node.prototype.removeChild = function(child) {
+            if (child.parentNode !== this) {
+              return child;
+            }
+            return origRemove.apply(this, arguments);
+          };
+
+          var origInsert = Node.prototype.insertBefore;
+          Node.prototype.insertBefore = function(newNode, refNode) {
+            if (refNode && refNode.parentNode !== this) {
+              return newNode;
+            }
+            return origInsert.apply(this, arguments);
+          };
+        }
+
+        // Silenciador para advertencias externas inocuas
+        function shouldSilence(err) {
+          if (!err) return false;
+          var text = (err.message || '') + ' ' + (err.stack || '') + ' ' + String(err);
+          text = text.toLowerCase();
+          return text.indexOf('starttime') !== -1 ||
+                 text.indexOf('reportallchanges') !== -1 ||
+                 text.indexOf('message channel closed') !== -1 ||
+                 text.indexOf('chrome.runtime') !== -1;
+        }
+
+        window.addEventListener('error', function(event) {
+          if (shouldSilence(event.error) || shouldSilence(event.message)) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            return true;
+          }
+        }, true);
+
+        window.addEventListener('unhandledrejection', function(event) {
+          if (shouldSilence(event.reason)) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            return true;
+          }
+        }, true);
+
+        if (window.console && window.console.error) {
+          var origError = window.console.error;
+          window.console.error = function() {
+            for (var i = 0; i < arguments.length; i++) {
+              if (shouldSilence(arguments[i])) return;
+            }
+            origError.apply(window.console, arguments);
+          };
+        }
+      })();
+    </script>
+    <title>Labsys Pro</title>
     <link rel="icon" type="image/png" href="/viasalud.jpg" />
   </head>
   <body>

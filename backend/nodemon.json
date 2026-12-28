@@ -1,0 +1,14 @@
+{
+  "watch": ["."],
+  "ext": "js,mjs,cjs,json",
+  "ignore": [
+    ".wwebjs_auth/**",
+    ".wwebjs_cache/**",
+    "node_modules/**",
+    "*.log",
+    "logs/**",
+    "temp/**",
+    ".git/**"
+  ],
+  "delay": "1000"
+}

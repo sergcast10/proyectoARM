@@ -1,0 +1,37 @@
+================================================================================
+          LABSYSPRO - GUIA DE INSTALACION RAPIDA Y DESPLIEGUE
+================================================================================
+
+INSTALACION EN CUALQUIER PC CON DOCKER DESKTOP:
+--------------------------------------------------------------------------------
+1. Copia o extrae la carpeta del paquete en la PC (por ejemplo, en el Escritorio).
+2. Haz doble clic en el archivo:
+   👉 INSTALADOR_AUTOMATICO_PC.bat
+
+3. El instalador automaticamente:
+   - Comprobara si tienes Docker Desktop (si no lo tienes, te ayudara a instalarlo).
+   - Arrancara el motor de Docker Desktop.
+   - Cargara las imagenes completas del sistema desde 'dashboard-images.tar'.
+   - Aplicara las variables de entorno de produccion (.env).
+   - Levantará los 4 contenedores (Frontend, Backend, Mongo, Mongo-Express).
+   - Abrira tu navegador web en http://localhost:5200.
+
+ACCESOS DEL SISTEMA:
+--------------------------------------------------------------------------------
+- Aplicacion Web (Frontend):       http://localhost:5200
+- Servidor API (Backend):          http://localhost:3000/api
+- Panel Base de Datos (Mongo):     http://localhost:8081
+
+CREDENCIALES DE ACCESO POR DEFECTO:
+--------------------------------------------------------------------------------
+Usuario:     admin
+Contraseña:  Admin1234!
+
+CONTROL DEL SISTEMA:
+--------------------------------------------------------------------------------
+- Para detener el sistema:
+  👉 detener_sistema.bat
+
+- Para volver a encender el sistema posteriormente:
+  👉 iniciar_sistema.bat
+================================================================================

@@ -1,124 +1,227 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { MicrophoneIcon, StopIcon, XMarkIcon, DocumentTextIcon, BeakerIcon, CurrencyDollarIcon, EyeIcon, BanknotesIcon } from '@heroicons/react/24/solid';
+import { MicrophoneIcon, StopIcon, XMarkIcon, DocumentTextIcon, BeakerIcon, CurrencyDollarIcon, EyeIcon, BanknotesIcon, PhotoIcon } from '@heroicons/react/24/solid';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '@/api/axiosInstance';
+import { UIClasses } from '@/styles/UIClasses';
+import { UI } from '@/components/ui/UI';
+import { hablarTextoNatural } from '@/utils/speechHelper';
 
 export default function JarvisAssistant() {
+  // 🤖 Consumo de Tokens centralizados del Sistema de Diseño (UIClasses.ts - Bloque 25: jarvis)
+  const styles = UIClasses.jarvis;
+
   const navigate = useNavigate();
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [inputText, setInputText] = useState('');
   
   // Estado para el Modal Visor de Datos
-  const [viewerData, setViewerData] = useState(null); // { tipo: 'BUSCAR_RECETAS', items: [] }
+  const [viewerData, setViewerData] = useState(null);
   
   const recognitionRef = useRef(null);
   const transcriptRef = useRef('');
   const synthRef = useRef(window.speechSynthesis);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const mediaStreamRef = useRef(null);
+  const isListeningRef = useRef(false);
+  const silenceTimerRef = useRef(null);
+
+  const detenerYProcesar = () => {
+    if (!isListeningRef.current) return;
+    isListeningRef.current = false;
+    setIsListening(false);
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+
+    try { recognitionRef.current?.stop(); } catch(e){}
+
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try { mediaRecorderRef.current.stop(); } catch(e){}
+    }
+  };
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition && !recognitionRef.current) {
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = false;
-      recognitionRef.current.interimResults = true;
-      recognitionRef.current.lang = 'es-MX';
+      const rec = new SpeechRecognition();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = 'es-MX';
 
-      recognitionRef.current.onresult = (event) => {
+      rec.onresult = (event) => {
         let currentTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+        for (let i = 0; i < event.results.length; i++) {
           currentTranscript += event.results[i][0].transcript;
         }
         setTranscript(currentTranscript);
-        transcriptRef.current = currentTranscript; // Guardamos en ref para acceso síncrono
+        transcriptRef.current = currentTranscript;
+
+        // Auto-detener después de 3 segundos de silencio tras terminar de hablar
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = setTimeout(() => {
+          if (isListeningRef.current && transcriptRef.current.trim().length > 0) {
+            detenerYProcesar();
+          }
+        }, 3000);
       };
 
-      recognitionRef.current.onerror = (event) => {
-        console.error('Error de reconocimiento de voz:', event.error);
-        setIsListening(false);
-      };
-
-      recognitionRef.current.onend = () => {
-        setIsListening(false);
-        // Autocompletar si se apaga solo (por pausa del usuario)
-        if (transcriptRef.current.trim().length > 0) {
-          enviarComando(transcriptRef.current);
-          transcriptRef.current = '';
+      rec.onerror = (event) => {
+        console.warn('SpeechRecognition aviso:', event.error);
+        if (event.error === 'not-allowed') {
+          isListeningRef.current = false;
+          setIsListening(false);
         }
       };
-    }
-  }, []); // Dependencias vacías para instanciar solo una vez
 
-  const toggleListening = () => {
-    // Truco para desbloquear el motor de voz en navegadores estrictos (Chrome/Safari)
+      rec.onend = () => {
+        // Si el navegador cortó la escucha por pausa pero el usuario aún no habla o sigue activo
+        if (isListeningRef.current) {
+          if (transcriptRef.current.trim().length > 0) {
+            detenerYProcesar();
+          } else {
+            try { rec.start(); } catch(e){}
+          }
+        }
+      };
+
+      recognitionRef.current = rec;
+    }
+  }, []);
+
+  const toggleListening = async () => {
     if (synthRef.current) {
       synthRef.current.resume();
     }
 
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      // El envío se manejará en el evento onend de arriba automáticamente
+    if (isListeningRef.current) {
+      detenerYProcesar();
     } else {
       setTranscript('');
       transcriptRef.current = '';
       setIsProcessing(false);
-      recognitionRef.current?.start();
+      audioChunksRef.current = [];
+      isListeningRef.current = true;
       setIsListening(true);
       setIsOpen(true);
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+
+        let mimeType = 'audio/webm';
+        if (!MediaRecorder.isTypeSupported('audio/webm')) {
+          if (MediaRecorder.isTypeSupported('audio/mp4')) mimeType = 'audio/mp4';
+          else if (MediaRecorder.isTypeSupported('audio/ogg')) mimeType = 'audio/ogg';
+        }
+
+        const mediaRecorder = new MediaRecorder(stream, { mimeType });
+        mediaRecorderRef.current = mediaRecorder;
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            audioChunksRef.current.push(e.data);
+          }
+        };
+
+        mediaRecorder.onstop = async () => {
+          const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+          if (mediaStreamRef.current) {
+            mediaStreamRef.current.getTracks().forEach(t => t.stop());
+            mediaStreamRef.current = null;
+          }
+
+          const textoCaptado = transcriptRef.current;
+          transcriptRef.current = '';
+
+          if (textoCaptado.trim().length > 0) {
+            enviarAudioOComando(textoCaptado, null, mimeType);
+          } else if (audioBlob.size > 1000) {
+            // Convertir audio a Base64 y enviar a Gemini
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const base64Data = reader.result.split(',')[1];
+              enviarAudioOComando(null, base64Data, mimeType);
+            };
+            reader.readAsDataURL(audioBlob);
+          } else {
+            console.warn("Audio demasiado corto");
+          }
+        };
+
+        mediaRecorder.start(250);
+
+        try {
+          recognitionRef.current?.start();
+        } catch(e){}
+      } catch (err) {
+        console.error("Error accediendo al micrófono:", err);
+        isListeningRef.current = false;
+        setIsListening(false);
+      }
     }
   };
 
   const hablar = (texto) => {
-    if (synthRef.current) {
-      // Cancelar cualquier audio previo que se haya quedado atascado
-      synthRef.current.cancel();
-
-      const utterance = new SpeechSynthesisUtterance(texto);
-      utterance.lang = 'es-MX';
-      utterance.rate = 1.05; // Velocidad cómoda
-      utterance.pitch = 1.0;
-      
-      // Intentar buscar la voz de Google español si existe, para que suene mejor
-      const voces = synthRef.current.getVoices();
-      const vozGoogle = voces.find(v => v.name.includes('Google') && v.lang.includes('es'));
-      if (vozGoogle) utterance.voice = vozGoogle;
-
-      synthRef.current.speak(utterance);
-    }
+    hablarTextoNatural(texto, { rate: 0.98, pitch: 1.0 });
   };
 
-  const enviarComando = async (comandoDeTexto) => {
-    if (!comandoDeTexto.trim()) return;
+  const fileInputRef = useRef(null);
+
+  const enviarAudioOComando = async (comandoDeTexto, audioBase64 = null, mimeType = 'audio/webm', imageBase64 = null, imageMimeType = 'image/jpeg') => {
+    if (!comandoDeTexto && !audioBase64 && !imageBase64) return;
     
-    // Agregar el mensaje del usuario al chat
-    setMessages(prev => [...prev, { sender: 'user', text: comandoDeTexto }]);
+    if (imageBase64) {
+      setMessages(prev => [...prev, { sender: 'user', text: '📸 Identificación / Documento enviado para auto-registro...' }]);
+    } else if (comandoDeTexto) {
+      setMessages(prev => [...prev, { sender: 'user', text: comandoDeTexto }]);
+    } else {
+      setMessages(prev => [...prev, { sender: 'user', text: '🎙️ Mensaje de voz enviado...' }]);
+    }
+    
     setTranscript('');
     setIsProcessing(true);
 
     try {
-      // Extraemos los últimos 6 mensajes para proveer contexto
       const historialReciente = messages.slice(-6).map(m => ({ rol: m.sender, texto: m.text }));
 
       const response = await axiosInstance.post('/ia/comando', { 
-        comando: comandoDeTexto,
+        comando: comandoDeTexto || '',
+        audioBase64: audioBase64 || null,
+        mimeType: mimeType || 'audio/webm',
+        imageBase64: imageBase64 || null,
+        imageMimeType: imageMimeType || 'image/jpeg',
         historial: historialReciente
       });
       const data = response.data;
 
+      // Si se envió audio y el backend lo transcribió, actualizar el mensaje del usuario con el texto real
+      if (audioBase64 && data.comandoRecibido) {
+        setMessages(prev => {
+          const copia = [...prev];
+          if (copia.length > 0 && copia[copia.length - 1].text.includes('🎙️')) {
+            copia[copia.length - 1].text = data.comandoRecibido;
+          }
+          return copia;
+        });
+      }
+
       if (data.success && data.respuestaVoz) {
-        setMessages(prev => [...prev, { sender: 'jarvis', text: data.respuestaVoz }]);
+        setMessages(prev => [...prev, { 
+          sender: 'jarvis', 
+          text: data.respuestaVoz,
+          acciones: data.intencion === 'MULTITAREA' && data.data?.acciones ? data.data.acciones : null
+        }]);
         hablar(data.respuestaVoz);
         
-        // Navegación Automática
-        if (data.intencion === 'NAVEGACION' && data.data && data.data.ruta) {
+        if (data.intencion === 'NAVEGACION' && data.data?.ruta) {
+           navigate(data.data.ruta);
+        } else if (data.intencion === 'MULTITAREA' && data.data?.ruta) {
            navigate(data.data.ruta);
         }
         
-        // Modal de Datos
         if (data.data && Array.isArray(data.data) && data.data.length > 0 && data.intencion.startsWith('BUSCAR_')) {
            setViewerData({ tipo: data.intencion, items: data.data });
         }
@@ -130,13 +233,30 @@ export default function JarvisAssistant() {
       const errorReal = error.response?.data?.error || error.message;
       const errorMsg = `Hubo un problema de conexión: ${errorReal}`;
       setMessages(prev => [...prev, { sender: 'jarvis', text: errorMsg }]);
-      hablar('Lo siento, hubo un problema de red al comunicarme con el servidor central.');
+      hablar('Lo siento, hubo un problema al comunicarme con el servidor central.');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Función para abrir PDFs descargando el Blob de forma autenticada
+  const enviarComando = (comandoDeTexto) => {
+    enviarAudioOComando(comandoDeTexto);
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64ConPrefijo = event.target.result;
+      const base64 = base64ConPrefijo.split(',')[1];
+      enviarAudioOComando(null, null, null, base64, file.type || 'image/jpeg');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const abrirDocumento = async (url) => {
     try {
       const response = await axiosInstance.get(url, { responseType: 'blob' });
@@ -148,67 +268,66 @@ export default function JarvisAssistant() {
     }
   };
 
-  // Helper para renderizar los items del modal dependiendo de lo que buscó
   const renderItemCard = (item, tipo) => {
     switch (tipo) {
       case 'BUSCAR_RECETAS':
         return (
-          <div key={item._id} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex justify-between items-center hover:bg-white/10 transition-colors">
+          <div key={item._id} className={styles.viewerCard}>
             <div className="flex items-center gap-4">
-              <div className="bg-emerald-500/20 text-emerald-400 p-3 rounded-xl"><DocumentTextIcon className="w-6 h-6" /></div>
+              <div className={styles.iconWrapperRecetas}><DocumentTextIcon className="w-6 h-6" /></div>
               <div>
-                <p className="text-white font-bold text-sm">Receta: {item.paciente?.nombre} {item.paciente?.apellidoPaterno}</p>
-                <p className="text-slate-400 text-xs">{new Date(item.fecha || item.createdAt).toLocaleDateString()}</p>
+                <p className={styles.viewerItemTitle}>Receta: {item.paciente?.nombre} {item.paciente?.apellidoPaterno}</p>
+                <p className={styles.viewerItemMeta}>{new Date(item.fecha || item.createdAt).toLocaleDateString()}</p>
               </div>
             </div>
-            <button onClick={() => abrirDocumento(`/recetas/${item._id}/pdf`)} className="bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2">
-              <EyeIcon className="w-4 h-4"/> Ver PDF
-            </button>
+            <UI.Btn onClick={() => abrirDocumento(`/recetas/${item._id}/pdf`)} variant="info" size="sm" icon={EyeIcon}>
+              Ver PDF
+            </UI.Btn>
           </div>
         );
       case 'BUSCAR_COTIZACIONES':
         return (
-          <div key={item._id} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex justify-between items-center hover:bg-white/10 transition-colors">
+          <div key={item._id} className={styles.viewerCard}>
             <div className="flex items-center gap-4">
-              <div className="bg-amber-500/20 text-amber-400 p-3 rounded-xl"><CurrencyDollarIcon className="w-6 h-6" /></div>
+              <div className={styles.iconWrapperCotizaciones}><CurrencyDollarIcon className="w-6 h-6" /></div>
               <div>
-                <p className="text-white font-bold text-sm">Cotización: {item.folio || item._id.slice(-6).toUpperCase()}</p>
-                <p className="text-slate-400 text-xs">{item.cliente || 'Cliente General'} - ${item.total || 0}</p>
+                <p className={styles.viewerItemTitle}>Cotización: {item.folio || item._id.slice(-6).toUpperCase()}</p>
+                <p className={styles.viewerItemMeta}>{item.cliente || 'Cliente General'} - ${item.total || 0}</p>
               </div>
             </div>
-            <button onClick={() => abrirDocumento(`/cotizaciones/vistaprevia/${item._id}`)} className="bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2">
-              <EyeIcon className="w-4 h-4"/> Ver PDF
-            </button>
+            <UI.Btn onClick={() => abrirDocumento(`/cotizaciones/vistaprevia/${item._id}`)} variant="info" size="sm" icon={EyeIcon}>
+              Ver PDF
+            </UI.Btn>
           </div>
         );
       case 'BUSCAR_LABORATORIO':
         return (
-          <div key={item._id} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex justify-between items-center hover:bg-white/10 transition-colors">
+          <div key={item._id} className={styles.viewerCard}>
             <div className="flex items-center gap-4">
-              <div className="bg-rose-500/20 text-rose-400 p-3 rounded-xl"><BeakerIcon className="w-6 h-6" /></div>
+              <div className={styles.iconWrapperLaboratorio}><BeakerIcon className="w-6 h-6" /></div>
               <div>
-                <p className="text-white font-bold text-sm">Laboratorio: {item.paciente || 'N/A'}</p>
-                <p className="text-slate-400 text-xs">Orden: {item.folioOrden} | Estado: {item.estado}</p>
+                <p className={styles.viewerItemTitle}>Laboratorio: {item.paciente || 'N/A'}</p>
+                <p className={styles.viewerItemMeta}>Orden: {item.folioOrden} | Estado: {item.estado}</p>
               </div>
             </div>
-            <button onClick={() => abrirDocumento(`/resultados/vistaprevia/${item._id}`)} className="bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2">
-              <EyeIcon className="w-4 h-4"/> Ver PDF
-            </button>
+            <UI.Btn onClick={() => abrirDocumento(`/resultados/vistaprevia/${item._id}`)} variant="info" size="sm" icon={EyeIcon}>
+              Ver PDF
+            </UI.Btn>
           </div>
         );
       case 'BUSCAR_FACTURAS':
         return (
-          <div key={item._id} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex justify-between items-center hover:bg-white/10 transition-colors">
+          <div key={item._id} className={styles.viewerCard}>
             <div className="flex items-center gap-4">
-              <div className="bg-blue-500/20 text-blue-400 p-3 rounded-xl"><BanknotesIcon className="w-6 h-6" /></div>
+              <div className={styles.iconWrapperFacturas}><BanknotesIcon className="w-6 h-6" /></div>
               <div>
-                <p className="text-white font-bold text-sm">Factura: {item.serie}-{item.folio}</p>
-                <p className="text-slate-400 text-xs">{item.Nombre} - ${item.totalFactura || 0}</p>
+                <p className={styles.viewerItemTitle}>Factura: {item.serie}-{item.folio}</p>
+                <p className={styles.viewerItemMeta}>{item.Nombre} - ${item.totalFactura || 0}</p>
               </div>
             </div>
-            <button onClick={() => abrirDocumento(`/facturas/vistaprevia/${item._id}?tipo=pdf`)} className="bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2">
-              <EyeIcon className="w-4 h-4"/> Ver PDF
-            </button>
+            <UI.Btn onClick={() => abrirDocumento(`/facturas/vistaprevia/${item._id}?tipo=pdf`)} variant="info" size="sm" icon={EyeIcon}>
+              Ver PDF
+            </UI.Btn>
           </div>
         );
       default:
@@ -219,57 +338,48 @@ export default function JarvisAssistant() {
   return (
     <>
     {/* Visor de Datos Modal (Glassmorphism) */}
-    <AnimatePresence>
+    <UI.AnimatePresence>
       {viewerData && (
-        <motion.div 
-          initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
-          animate={{ opacity: 1, backdropFilter: "blur(10px)" }}
-          exit={{ opacity: 0, backdropFilter: "blur(0px)" }}
-          className="fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-center p-4"
+        <UI.AnimatedBox 
+          animation="entrance"
+          className={styles.viewerOverlay}
         >
-          <motion.div 
-            initial={{ scale: 0.9, y: 20 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.9, y: 20 }}
-            className="bg-slate-900/90 border border-white/10 shadow-2xl rounded-3xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden"
+          <UI.AnimatedBox 
+            animation="modal"
+            className={styles.viewerContainer}
           >
-            <div className="p-6 border-b border-white/10 flex justify-between items-center bg-gradient-to-r from-cyan-900/20 to-transparent">
+            <div className={styles.viewerHeader}>
               <div>
-                <h2 className="text-xl font-black text-white uppercase tracking-wider flex items-center gap-3">
-                  <div className="w-3 h-3 bg-cyan-400 rounded-full animate-pulse shadow-[0_0_10px_rgba(34,211,238,0.8)]"></div>
+                <h2 className={styles.viewerTitle}>
+                  <div className={styles.pulseDotCyan}></div>
                   Resultados de Búsqueda
                 </h2>
-                <p className="text-cyan-400 text-xs mt-1">{viewerData.items.length} documentos encontrados</p>
+                <p className={styles.viewerSubtitle}>{viewerData.items.length} documentos encontrados</p>
               </div>
-              <button onClick={() => setViewerData(null)} className="p-2 bg-white/5 hover:bg-red-500 hover:text-white text-slate-400 rounded-full transition-all">
-                <XMarkIcon className="w-6 h-6" />
-              </button>
+              <UI.Btn onClick={() => setViewerData(null)} variant="secondary" size="sm" icon={XMarkIcon} />
             </div>
             
-            <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-4 custom-scrollbar">
+            <div className={styles.viewerContent}>
               {viewerData.items.map(item => renderItemCard(item, viewerData.tipo))}
             </div>
-          </motion.div>
-        </motion.div>
+          </UI.AnimatedBox>
+        </UI.AnimatedBox>
       )}
-    </AnimatePresence>
+    </UI.AnimatePresence>
 
-    <div className="fixed bottom-6 right-6 z-[100] flex flex-col items-end">
-      
+    <div className={styles.floatingContainer}>
       {/* Ventana de Chat Flotante */}
-      <AnimatePresence>
+      <UI.AnimatePresence>
         {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.9 }}
-            className="bg-slate-900 w-80 h-96 rounded-3xl shadow-2xl mb-4 border border-slate-700 overflow-hidden flex flex-col"
+          <UI.AnimatedBox
+            animation="modal"
+            className={styles.container + " w-80 h-96 mb-4"}
           >
             {/* Header del Chat */}
-            <div className="bg-slate-800 p-4 flex justify-between items-center border-b border-slate-700">
-              <div className="flex items-center gap-3">
-                <div className="w-3 h-3 bg-cyan-400 rounded-full animate-pulse shadow-[0_0_10px_rgba(34,211,238,0.8)]"></div>
-                <h3 className="text-white font-black uppercase tracking-widest text-xs">J.A.R.V.I.S. Core</h3>
+            <div className={styles.header}>
+              <div className={styles.logoGroup}>
+                <div className={styles.pulseDotCyan}></div>
+                <h3 className={styles.title}>J.A.R.V.I.S. Core</h3>
               </div>
               <button onClick={() => setIsOpen(false)} className="text-slate-400 hover:text-white transition-colors">
                 <XMarkIcon className="w-5 h-5" />
@@ -277,51 +387,138 @@ export default function JarvisAssistant() {
             </div>
 
             {/* Mensajes */}
-            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 custom-scrollbar">
+            <div className={styles.chatBody}>
               {messages.length === 0 && !isListening && (
-                <div className="text-center text-slate-500 text-xs mt-10">
+                <div className={styles.emptyStateChat}>
                   Presiona el micrófono y di un comando.<br/>
                   Ej: "Registra al paciente Hugo"
                 </div>
               )}
               
               {messages.map((msg, idx) => (
-                <div key={idx} className={`max-w-[85%] rounded-2xl p-3 text-sm ${
-                  msg.sender === 'user' 
-                    ? 'bg-indigo-600 text-white self-end rounded-br-none' 
-                    : 'bg-slate-800 text-cyan-50 self-start rounded-bl-none border border-slate-700'
-                }`}>
-                  {msg.text}
+                <div key={idx} className={msg.sender === 'user' ? styles.messageUser : styles.messageJarvis}>
+                  <p>{msg.text}</p>
+                  {msg.acciones && msg.acciones.length > 0 && (
+                    <div className="mt-2.5 pt-2 border-t border-cyan-500/20 space-y-1.5">
+                      <p className="text-[10px] uppercase font-black tracking-widest text-cyan-400">Acciones Agénticas:</p>
+                      {msg.acciones.map((acc, aIdx) => (
+                        <div key={aIdx} className="bg-slate-900/60 p-1.5 rounded-lg border border-cyan-500/30 text-[11px] text-slate-200">
+                          <span className="font-bold text-cyan-300">✓ {acc.herramienta}:</span>{' '}
+                          <span className="text-slate-300">
+                            {acc.resultado?.mensaje || acc.resultado?.error || (acc.resultado?.disponible ? 'Disponible en farmacia' : acc.resultado?.exito ? 'Cita confirmada' : acc.resultado?.enviado ? 'WhatsApp enviado' : 'Completado')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
               
               {/* Indicador de escucha o procesamiento en vivo */}
               {(isListening || isProcessing) && (
-                <div className="text-slate-400 text-xs self-start bg-slate-800 p-3 rounded-2xl rounded-bl-none border border-slate-700">
-                  {isProcessing ? 'Procesando datos...' : 
-                    <span className="italic">{transcript || 'Escuchando...'}</span>
-                  }
+                <div className={styles.messageJarvis + " border-cyan-500/30 bg-slate-900/90 shadow-md"}>
+                  {isProcessing ? (
+                    <div className="flex items-center gap-2 text-cyan-400">
+                      <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+                      <span className="font-bold">Procesando comando con IA...</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-[10px] uppercase font-black tracking-widest text-cyan-400">
+                        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                        <span>Escuchando en vivo:</span>
+                      </div>
+                      <p className="italic text-slate-100 text-xs font-medium">
+                        {transcript ? `"${transcript}"` : 'Habla ahora, el sistema te está escuchando...'}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          </motion.div>
+
+            {/* Campo de Entrada por Texto (Fallback por si falla el reconocimiento por voz) */}
+            <form 
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (inputText.trim()) {
+                  enviarComando(inputText);
+                  setInputText('');
+                }
+              }}
+              className={styles.inputForm}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="p-2 mr-2 rounded-xl border bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20 transition-all cursor-pointer"
+                title="Subir foto de INE / Credencial para Auto-Registro"
+              >
+                <PhotoIcon className="w-5 h-5" />
+              </button>
+              <input
+                type="text"
+                placeholder={isListening ? "Escuchando tu voz..." : "Escribe un comando..."}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                className={styles.inputField}
+              />
+              <button
+                type="button"
+                onClick={toggleListening}
+                className={`p-2 rounded-xl border transition-all cursor-pointer ${isListening ? 'bg-red-500/20 text-red-400 border-red-500 animate-pulse' : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/20'}`}
+                title={isListening ? "Detener y enviar" : "Hablar con Jarvis"}
+              >
+                {isListening ? (
+                  <StopIcon className="w-5 h-5" />
+                ) : (
+                  <MicrophoneIcon className="w-5 h-5" />
+                )}
+              </button>
+              <UI.Btn
+                type="submit"
+                variant="primary"
+                size="sm"
+              >
+                Enviar
+              </UI.Btn>
+            </form>
+          </UI.AnimatedBox>
         )}
-      </AnimatePresence>
+      </UI.AnimatePresence>
+
+      {/* Subtítulo / Badge Flotante en Tiempo Real al presionar el orbe si la ventana está cerrada */}
+      {isListening && !isOpen && (
+        <div className="fixed bottom-28 right-8 z-[100] max-w-sm bg-slate-950/95 text-cyan-300 text-xs px-4 py-3 rounded-2xl border border-cyan-500/40 shadow-2xl backdrop-blur-md flex flex-col gap-1 animate-pulse">
+          <div className="flex items-center gap-2 text-[10px] uppercase font-black text-cyan-400 tracking-wider">
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+            <span>Escuchando tu voz:</span>
+          </div>
+          <p className="italic text-white font-medium break-words">
+            {transcript ? `"${transcript}"` : 'Habla ahora...'}
+          </p>
+        </div>
+      )}
 
       {/* Botón Flotante (Orbe) */}
       <button
+        id="tour-jarvis-btn"
         onClick={toggleListening}
-        className={`w-16 h-16 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 ${
-          isListening 
-            ? 'bg-red-500 shadow-red-500/50 scale-110' 
-            : 'bg-slate-900 shadow-cyan-500/30 hover:scale-105 border-2 border-cyan-500/50'
-        }`}
+        className={styles.floatingButton}
       >
         {isListening ? (
-          <StopIcon className="w-8 h-8 text-white animate-pulse" />
+          <StopIcon className="w-6 h-6 text-white animate-pulse" />
         ) : (
-          <MicrophoneIcon className="w-8 h-8 text-cyan-400" />
+          <MicrophoneIcon className="w-6 h-6 text-cyan-400" />
         )}
+        <span className={styles.floatingText}>{isListening ? 'Escuchando' : 'Jarvis IA'}</span>
       </button>
     </div>
     </>

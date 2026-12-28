@@ -1,6 +1,7 @@
 const Factura = require('../models/factura'); 
 const Cotizacion = require('../models/cotizaciones');
 const Configuracion = require('../models/configuracion');
+const Organizacion = require('../models/Organizacion');
 const path = require('path');
 const { generarFacturaPDF } = require('../utils/generarFacturaPDF');
 const { generarFacturaExcel } = require('../utils/generarFacturaExcel');
@@ -8,18 +9,43 @@ const { enviarArchivoGenerado } = require('../utils/enviarArchivoGenerado');
 const { generarFacturaXML } = require('../utils/generarFacturaXML');
 const mongoose = require('mongoose');
 const logAction = require('../utils/logAction');
+const obtenerIp = require('../utils/obtenerIp');
 const crypto = require('crypto');
 const { saveFile, getAbsolutePath } = require('../utils/fileStorage');
 const fs = require('fs').promises;
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
 const { buildSafeFilter } = require('../utils/queryUtils');
+const { facturaValidator } = require('../validators/facturaValidator');
 
 const StampingService = require('../services/stampingService');
 
 // El motor de timbrado se ha movido a services/stampingService.js
 // Se mantiene la importación para no romper referencias, pero se usa la clase.
 const stampingEngine = StampingService.stamp;
+
+async function obtenerConfigClinica(tenantId) {
+  if (tenantId) {
+    const org = await Organizacion.findById(tenantId);
+    if (org) {
+      return {
+        rfc: org.rfc,
+        razonSocial: org.razonSocial || org.nombre,
+        nombreClinica: org.nombre,
+        direccion: org.direccion,
+        telefono: org.telefono,
+        email: org.email,
+        regimenFiscal: org.regimenFiscalPredeterminado,
+        noCertificadoSAT: org.noCertificadoSAT,
+        seriePredeterminada: org.seriePredeterminada,
+        folioInicial: org.folioInicial,
+        lugarExpedicion: org.lugarExpedicion,
+        logo: org.logo
+      };
+    }
+  }
+  return await Configuracion.findOne() || {};
+}
 
 
 // 📋 Listar facturas con paginación y filtros seguros
@@ -58,12 +84,15 @@ exports.listarFacturas = catchAsync(async (req, res) => {
 
 // ➕ Crear factura
 exports.crearFactura = catchAsync(async (req, res, next) => {
+  const { error } = facturaValidator.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const numeroGenerado = `${req.body.serie}-${req.body.folio}`;
   const existeFactura = await Factura.findOne({ numero: numeroGenerado });
   if (existeFactura) return next(new AppError('Ya existe una factura con ese número', 400));
 
   const data = { ...req.body };
-  const config = await Configuracion.findOne();
+  const config = await obtenerConfigClinica(req.tenantId);
   
   const [pdfBuffer, excelBuffer, xmlContent] = await Promise.all([
     generarFacturaPDF(data).catch(() => null),
@@ -84,9 +113,38 @@ exports.crearFactura = catchAsync(async (req, res, next) => {
   await nuevaFactura.save();
 
   if (data.cotizacionId && mongoose.Types.ObjectId.isValid(data.cotizacionId)) {
-    await Cotizacion.findByIdAndUpdate(data.cotizacionId, {
-      facturada: true, facturaId: nuevaFactura._id
-    });
+    const coti = await Cotizacion.findById(data.cotizacionId);
+    if (coti) {
+      coti.facturada = true;
+      coti.validada = true;
+      coti.estado = 'facturada';
+      coti.fechaValidacion = new Date();
+      coti.facturaId = nuevaFactura._id;
+
+      const userIp = obtenerIp(req);
+      const usuarioNombre = req.user?.nickname || req.user?.nombre || 'Sistema';
+      const usuarioRol = req.user?.rol || 'operador';
+
+      if (!Array.isArray(coti.historialAuditoria)) {
+        coti.historialAuditoria = [];
+      }
+      coti.historialAuditoria.push({
+        accion: 'FACTURACION',
+        descripcion: `Cotización convertida en Factura SAT #${nuevaFactura.serie || 'A'}-${nuevaFactura.folio || nuevaFactura.numero || ''} por $${Number(nuevaFactura.totalFactura || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN`,
+        usuarioId: req.user?.id || null,
+        usuarioNombre,
+        usuarioRol,
+        fecha: new Date(),
+        ip: userIp,
+        detalles: {
+          facturaId: nuevaFactura._id,
+          folioFactura: nuevaFactura.folio || nuevaFactura.numero,
+          totalFacturado: nuevaFactura.totalFactura
+        }
+      });
+
+      await coti.save();
+    }
   }
 
   await logAction({
@@ -123,7 +181,7 @@ exports.timbrarFactura = catchAsync(async (req, res, next) => {
   });
   
   // Actualizar XML
-  const config = await Configuracion.findOne();
+  const config = await obtenerConfigClinica(req.tenantId);
   const xmlActualizado = await generarFacturaXML(factura, config);
   factura.xmlPath = await saveFile(xmlActualizado, 'xml', `factura-${factura.serie}-${factura.folio}-timbrada-${Date.now()}.xml`);
 
@@ -190,7 +248,7 @@ exports.vistaPreviaArchivo = catchAsync(async (req, res, next) => {
     if (fullPath) {
         try { await fs.access(fullPath); return res.sendFile(fullPath); } catch (e) {}
     }
-    const config = await Configuracion.findOne();
+    const config = await obtenerConfigClinica(req.tenantId);
     const xmlContent = await generarFacturaXML(factura, config);
     res.set({ 'Content-Type': 'application/xml', 'Content-Disposition': 'attachment' });
     return res.send(xmlContent);
@@ -300,4 +358,162 @@ exports.testFacturapi = catchAsync(async (req, res, next) => {
         console.error('Error al probar Facturapi:', error);
         return next(new AppError('Fallo al comunicarse con Facturapi: ' + (error.message || 'Error desconocido'), 500));
     }
+});
+
+// 🔍 Diagnóstico Pre-Vuelo de Factura Guardada (Auditoría CFDI 4.0 & Facturapi sin timbrar)
+exports.diagnosticarFactura = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return next(new AppError('ID inválido para factura', 400));
+  }
+
+  const factura = await Factura.findById(id);
+  if (!factura) {
+    return next(new AppError('Factura no encontrada', 404));
+  }
+
+  const config = await obtenerConfigClinica(req.tenantId);
+  const diagnostico = await StampingService.diagnosticar(factura, config);
+
+  res.status(200).json({
+    status: 'success',
+    facturaId: factura._id,
+    serieFolio: `${factura.serie || 'F'}-${factura.numero || factura.folio || '0'}`,
+    diagnostico
+  });
+});
+
+// 🔍 Diagnóstico Pre-Vuelo de Payload (Auditoría en memoria antes de guardar)
+exports.diagnosticarPayloadFactura = catchAsync(async (req, res, next) => {
+  const data = req.body;
+  const config = await obtenerConfigClinica(req.tenantId);
+  const diagnostico = await StampingService.diagnosticar(data, config);
+
+  res.status(200).json({
+    status: 'success',
+    diagnostico
+  });
+});
+
+// 📧 Enviar factura por correo electrónico al cliente (PDF y XML)
+exports.enviarFacturaPorCorreo = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  const { emailDestino, enviarPDF = true, enviarXML = true, mensajeAdicional = "" } = req.body;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return next(new AppError('ID inválido para factura', 400));
+  }
+
+  const factura = await Factura.findById(id);
+  if (!factura) {
+    return next(new AppError('Factura no encontrada', 404));
+  }
+
+  const correoFinal = emailDestino || factura.emailCliente || factura.cliente?.email;
+  if (!correoFinal) {
+    return next(new AppError('No se especificó un correo electrónico válido para él destinatario', 400));
+  }
+
+  const configuracion = await obtenerConfigClinica(req.tenantId);
+  const emailService = require('../utils/emailService');
+  const adjuntos = [];
+
+  // 1. Generar PDF si está marcado
+  if (enviarPDF) {
+    const pdfBuffer = await generarFacturaPDF(factura, configuracion);
+    adjuntos.push({
+      filename: `Factura-${factura.serie || 'F'}-${factura.numero || factura.folio || '0'}.pdf`,
+      content: pdfBuffer,
+      contentType: 'application/pdf'
+    });
+  }
+
+  // 2. Generar XML si está marcado
+  if (enviarXML) {
+    const xmlBuffer = await generarFacturaXML(factura);
+    adjuntos.push({
+      filename: `Factura-${factura.serie || 'F'}-${factura.numero || factura.folio || '0'}.xml`,
+      content: xmlBuffer,
+      contentType: 'application/xml'
+    });
+  }
+
+  // 3. Enviar correo
+  const cuerpoHtml = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 20px; border: 1px solid #e2e8f0; rounded: 12px;">
+      <h2 style="color: #4f46e5; margin-bottom: 8px;">Factura Digital Emitida</h2>
+      <p style="color: #475569; font-size: 14px;">Estimado cliente <strong>${factura.Nombre || 'General'}</strong>,</p>
+      <p style="color: #475569; font-size: 14px;">Adjunto a este correo electrónico encontrará su comprobante fiscal correspondiente a la factura <strong>#${factura.serie || 'F'}-${factura.numero || factura.folio || '0'}</strong> por un monto total de <strong>$${(factura.totalFactura || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</strong>.</p>
+      ${mensajeAdicional ? `<blockquote style="background: #f8fafc; border-left: 4px solid #6366f1; padding: 10px; margin: 15px 0; color: #334155; font-size: 13px;">${mensajeAdicional}</blockquote>` : ''}
+      <p style="color: #94a3b8; font-size: 12px; margin-top: 20px;">Este correo ha sido enviado automáticamente por el sistema MediXtal. Por favor no responda directamente a este mensaje.</p>
+    </div>
+  `;
+
+  await emailService.enviarCorreoDocumento({
+    destinatario: correoFinal,
+    asunto: `🧾 Factura Emitida #${factura.serie || 'F'}-${factura.numero || factura.folio || '0'} - MediXtal`,
+    cuerpoHtml,
+    adjuntos
+  });
+
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `📧 Factura #${factura.numero} enviada por correo a: ${correoFinal}`,
+    req,
+    io: req.app.get('io')
+  });
+
+  res.status(200).json({
+    success: true,
+    message: `Factura enviada exitosamente a ${correoFinal}`,
+    destinatario: correoFinal
+  });
+});
+
+// 💬 Enviar factura por WhatsApp al cliente (PDF)
+exports.enviarFacturaWhatsApp = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  const { telefonoDestino } = req.body;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return next(new AppError('ID inválido para factura', 400));
+  }
+
+  const factura = await Factura.findById(id);
+  if (!factura) {
+    return next(new AppError('Factura no encontrada', 404));
+  }
+
+  const telFinal = telefonoDestino || factura.telefono || factura.cliente?.telefono;
+  if (!telFinal) {
+    return next(new AppError('No se especificó un número de teléfono para enviar la factura', 400));
+  }
+
+  const configuracion = await obtenerConfigClinica(req.tenantId);
+  const pdfBuffer = await generarFacturaPDF(factura, configuracion);
+  const nombreArchivo = `Factura_${factura.serie || 'F'}-${factura.numero || factura.folio || '0'}.pdf`;
+
+  const caption = `📄 *COMPROBANTE FISCAL DIGITAL*\n\n` +
+    `Estimado(a) *${factura.Nombre || 'Cliente'}*,\n` +
+    `Le compartimos su comprobante correspondiente a la factura *#${factura.serie || 'F'}-${factura.numero || factura.folio || '0'}*.\n\n` +
+    `• 💵 *Total:* $${(factura.totalFactura || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN\n` +
+    `• 📅 *Fecha:* ${new Date(factura.Fecha || factura.createdAt).toLocaleDateString('es-MX')}\n\n` +
+    `Adjunto encontrará el archivo PDF oficial. ¡Agradecemos su preferencia! 🏥`;
+
+  const whatsappService = require('../services/whatsappService');
+  await whatsappService.enviarPDF(telFinal, pdfBuffer, nombreArchivo, caption, 'sistema', req.tenantId);
+
+  await logAction({
+    userId: req.user?.id,
+    nickname: req.user?.nickname || 'Usuario',
+    action: `Factura ${factura.serie || 'F'}-${factura.numero || '0'} enviada por WhatsApp a ${telFinal}`,
+    req,
+    io: req.app.get('io')
+  });
+
+  res.status(200).json({
+    status: 'success',
+    message: `Factura enviada exitosamente por WhatsApp a ${telFinal}`
+  });
 });

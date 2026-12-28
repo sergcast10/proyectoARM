@@ -16,4 +16,8 @@ export const vistaPreviaPDF = (id, tipo = 'pdf', config = {}) =>
   axiosInstance.get(`/facturas/vistaprevia/${id}?tipo=${tipo}`, { responseType: 'blob',...config,});
 
 export const timbrarFactura = (id, data = {}) => axiosInstance.post(`/facturas/${id}/timbrar`, data);
+export const diagnosticarFactura = (id) => axiosInstance.get(`/facturas/${id}/diagnostico`);
+export const diagnosticarPayloadFactura = (data) => axiosInstance.post(`/facturas/diagnostico`, data);
 export const cancelarFactura = (id, data = {}) => axiosInstance.post(`/facturas/${id}/cancelar`, data);
+export const enviarFacturaPorCorreo = (id, data = {}) => axiosInstance.post(`/facturas/${id}/enviar-correo`, data);
+export const enviarFacturaWhatsApp = (id, data = {}) => axiosInstance.post(`/facturas/${id}/enviar-whatsapp`, data);

@@ -2,6 +2,7 @@ const MaquinaService = require('../services/maquinaService');
 const ReporteLaboratorio = require('../models/ReporteLaboratorio');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
+const logAction = require('../utils/logAction');
 
 /**
  * Controlador de Maquinaria de Laboratorio (LIS)
@@ -63,6 +64,12 @@ exports.importarParametrosReporte = catchAsync(async (req, res, next) => {
   }
 
   await reporte.save();
+
+  await logAction({
+    action: `Importó ${parametrosSeleccionados.length} parámetro(s) de máquina al reporte ${reporte._id}`,
+    req,
+    io: req.app.get('io')
+  });
 
   res.json({
     status: 'success',

@@ -43,11 +43,11 @@ export const PageShell = ({
         <div className="flex flex-wrap items-center gap-3">
           {onSearchChange && (
             <div className={UIClasses.layout.searchWrapper}>
-              <MagnifyingGlassIcon className={UIClasses.layout.searchIcon} />
+              <MagnifyingGlassIcon className={UIClasses.layout.searchIcon + " pointer-events-none"} />
               <input 
                 type="text" 
                 placeholder={searchPlaceholder}
-                value={searchValue}
+                value={searchValue ?? ''}
                 onChange={onSearchChange}
                 className={UIClasses.forms.input + " pl-12"}
               />

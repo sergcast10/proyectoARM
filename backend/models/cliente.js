@@ -46,7 +46,7 @@ const clienteSchema = new mongoose.Schema({
   ticket: { type: String, required: false, trim: true },
 
   ocultarTicket: { type: Boolean, default: false },
-  metodoEnvio: { type: String, required: true, trim: true },
+  metodoEnvio: { type: String, required: true, trim: true, default: 'correo' },
   
   // ✅ Nuevo: Identificador numérico formateado (A-001, A-002...)
   clienteNumero: { type: String, unique: true }
@@ -60,8 +60,9 @@ clienteSchema.pre('save', async function(next) {
   
   const Counter = require('./counter');
   try {
+    const counterKey = this.tenantId ? `clienteId_${this.tenantId}` : 'clienteId';
     const counter = await Counter.findOneAndUpdate(
-      { id: 'clienteId' },
+      { id: counterKey },
       { $inc: { seq: 1 } },
       { new: true, upsert: true }
     );
@@ -74,5 +75,8 @@ clienteSchema.pre('save', async function(next) {
     next(error);
   }
 });
+
+const tenantPlugin = require('../utils/tenantPlugin');
+clienteSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('Cliente', clienteSchema);

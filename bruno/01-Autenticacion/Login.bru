@@ -1,0 +1,29 @@
+meta {
+  name: 1. Iniciar Sesión (Login Admin)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/login
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "nickname": "admin",
+    "password": "admin"
+  }
+}
+
+script:post-response {
+  if (res.status === 200 && res.body.token) {
+    bru.setEnvVar('token', res.body.token);
+    console.log('✅ Token JWT guardado en variable de entorno de Bruno:', res.body.token.substring(0, 20) + '...');
+  }
+}

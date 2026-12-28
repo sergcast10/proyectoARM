@@ -1,8 +1,16 @@
 # Base image
 FROM node:22-alpine
 
-# ✅ Instala curl y netcat para que el healthcheck funcione
-RUN apk add --no-cache curl netcat-openbsd
+# ✅ Actualiza paquetes del sistema e instala dependencias requeridas
+RUN apk update && apk upgrade --no-cache && apk add --no-cache \
+    curl \
+    netcat-openbsd \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont
 
 # Set working directory
 WORKDIR /app
@@ -11,15 +19,11 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
     MONGO_URI=mongodb://mongo:27017/dashboardDB \
-    JWT_SECRET="" \
-    SESSION_SECRET="" \
-    MACHINE_API_KEY="" \
-    WHO_CLIENT_ID="" \
-    WHO_CLIENT_SECRET="" \
-    GEMINI_API_KEY="" \
     FRONTEND_URL=http://localhost:5200 \
     FRONTEND_PRODUCTION_ORIGIN=http://localhost:5200 \
-    FACTURAPI_KEY=""
+    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+
 
 # Copia dependencias y las instala
 COPY package*.json ./
@@ -31,5 +35,5 @@ COPY . .
 # Expone el puerto del backend
 EXPOSE 3000
 
-# Comando de inicio (crea el usuario admin y luego inicia el servidor)
-CMD ["sh", "-c", "node scripts/createAdmin.js && node server.js"]
+# Comando de inicio
+CMD ["node", "server.js"]

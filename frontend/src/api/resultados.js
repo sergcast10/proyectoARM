@@ -24,3 +24,32 @@ export const vistaPreviaPDF = async (id) => {
     responseType: 'blob'
   });
 };
+
+export const obtenerEquiposDetectados = async () => {
+  return await axiosInstance.get('/equipos/detectados');
+};
+
+export const obtenerInfoServidor = async () => {
+  return await axiosInstance.get('/equipos/info-servidor');
+};
+
+export const escanearRedLAN = async () => {
+  return await axiosInstance.post('/equipos/escanear-red');
+};
+
+export const probarConexionEquipo = async (datos) => {
+  return await axiosInstance.post('/equipos/probar-conexion', datos);
+};
+
+export const conectarEquipo = async (datos) => {
+  return await axiosInstance.post('/equipos/conectar', datos);
+};
+
+export const desconectarEquipo = async (id) => {
+  return await axiosInstance.delete(`/equipos/${id}`);
+};
+
+export const listarProcesosActivos = async () => {
+  return await axiosInstance.get('/procesos/activos');
+};
+

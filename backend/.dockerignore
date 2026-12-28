@@ -15,3 +15,8 @@ Thumbs.db
 npm-debug.log*
 yarn-error.log*
 images/
+.wwebjs_auth
+.wwebjs_cache
+backups/
+uploads/
+scratch/

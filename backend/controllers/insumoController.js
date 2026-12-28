@@ -1,6 +1,7 @@
 const Insumo = require('../models/insumo');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
+const logAction = require('../utils/logAction');
 
 exports.listarInsumos = catchAsync(async (req, res, next) => {
   const query = req.query.soloActivos === 'true' ? { activo: true } : {};
@@ -34,6 +35,12 @@ exports.obtenerInsumo = catchAsync(async (req, res, next) => {
 
 exports.crearInsumo = catchAsync(async (req, res, next) => {
   const nuevoInsumo = await Insumo.create(req.body);
+
+  await logAction({
+    action: `Insumo creado: ${nuevoInsumo.nombre || nuevoInsumo._id}`,
+    req,
+    io: req.app.get('io')
+  });
   
   res.status(201).json({ 
     status: 'success', 
@@ -50,6 +57,12 @@ exports.actualizarInsumo = catchAsync(async (req, res, next) => {
   if (!insumo) {
     return next(new AppError('No se encontró ningún insumo con ese ID', 404));
   }
+
+  await logAction({
+    action: `Insumo actualizado: ${insumo.nombre || insumo._id}`,
+    req,
+    io: req.app.get('io')
+  });
   
   res.status(200).json({ 
     status: 'success', 
@@ -63,6 +76,12 @@ exports.eliminarInsumo = catchAsync(async (req, res, next) => {
   if (!insumo) {
     return next(new AppError('No se encontró ningún insumo con ese ID', 404));
   }
+
+  await logAction({
+    action: `Insumo eliminado: ${insumo.nombre || insumo._id}`,
+    req,
+    io: req.app.get('io')
+  });
   
   res.status(204).json({ 
     status: 'success', 

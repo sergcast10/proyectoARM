@@ -3,6 +3,7 @@ const path = require('path');
 // Importar configuración y conexión usando rutas relativas
 const CONFIG = require('../config/env');
 const connectDB = require('../config/db');
+require('../models/Organizacion');
 const Usuario = require('../models/usuario');
 
 async function createAdmin() {
@@ -16,7 +17,7 @@ async function createAdmin() {
       nickname: 'admin',
       email: 'admin@hospital.com',
       password: 'Admin1234!', // Se cifrará automáticamente por el middleware 'pre-save' del modelo
-      rol: 'admin',
+      rol: 'superadmin',
       activo: true
     };
 

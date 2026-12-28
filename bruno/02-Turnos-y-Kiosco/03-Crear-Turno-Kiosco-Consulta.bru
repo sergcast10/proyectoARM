@@ -1,0 +1,24 @@
+meta {
+  name: 3. Crear Turno Kiosco (Consulta General)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/turnos
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "servicio": "consulta",
+    "nombrePaciente": "Maria Garcia",
+    "prioritario": true
+  }
+}

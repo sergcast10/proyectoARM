@@ -1,90 +1,109 @@
+import { UIClasses } from '@/styles/UIClasses';
 import {
-    ArrowRightOnRectangleIcon,
-    Bars3Icon,
-    BeakerIcon,
-    ChartBarIcon,
-    PresentationChartLineIcon,
-    Squares2X2Icon,
-    ChevronDownIcon,
-    CogIcon,
-    DocumentTextIcon,
-    HomeIcon,
-    ListBulletIcon,
-    IdentificationIcon as PatientsIcon,
-    TicketIcon,
-    UsersIcon,
-    XMarkIcon,
-    CalendarDaysIcon,
-    SparklesIcon,
-    ClipboardDocumentCheckIcon,
-    DocumentChartBarIcon
+  ArrowRightOnRectangleIcon,
+  Bars3Icon,
+  BeakerIcon,
+  CalendarDaysIcon,
+  ChartBarIcon,
+  ChatBubbleLeftRightIcon,
+  ChevronDownIcon,
+  ClipboardDocumentCheckIcon,
+  CogIcon,
+  DocumentChartBarIcon,
+  DocumentTextIcon,
+  HomeIcon,
+  ListBulletIcon,
+  IdentificationIcon as PatientsIcon,
+  PresentationChartLineIcon,
+  SparklesIcon,
+  TicketIcon,
+  UsersIcon,
+  XMarkIcon,
+  BuildingOffice2Icon,
+  ShieldCheckIcon,
+  CircleStackIcon
 } from '@heroicons/react/24/outline';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { UIClasses } from '../styles/UIClasses';
+import LegalDisclaimerModal from '@/components/ui/LegalDisclaimerModal';
+import BackupModal from '@/components/ui/BackupModal';
 
-// Import SVG icons as React Components
+// Importación de SVG como componentes de React
 import ClientIcon from '@/assets/icons/corporativo.svg?react';
 import FacturaIcon from '@/assets/icons/factura.svg?react';
 import MedicoIcon from '@/assets/icons/medico.svg?react';
 
 export default function Sidebar({ isOpen, setIsOpen }) {
-  const [reportesOpen, setReportesOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [showLegalModal, setShowLegalModal] = useState(false);
+  const [showBackupModal, setShowBackupModal] = useState(false);
   const navigate = useNavigate();
 
   const toggleUsuarioMenu = () => setUserMenuOpen((prev) => !prev);
 
   const nickname = localStorage.getItem('nickname') || 'Usuario';
   const rol = (localStorage.getItem('rol') || 'paciente').toLowerCase();
+  const clinicaNombre = localStorage.getItem('clinicaNombre') || 'UNIDAD DE DIAGNÓSTICO SALUD+PLUS';
 
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('nickname');
+    localStorage.removeItem('rol');
+    localStorage.removeItem('tenantId');
+    localStorage.removeItem('clinicaNombre');
     navigate('/login');
   };
 
   const allSections = [
     {
-      title: 'Servicios de Salud',
-      roles: ['admin', 'medico', 'paciente'],
+      title: 'Panel Principal',
+      roles: ['superadmin', 'admin', 'medico', 'contador', 'cliente', 'paciente'],
       items: [
-        { name: 'Inicio', icon: HomeIcon, path: '/home', roles: ['admin', 'medico', 'paciente'] },
-        { name: 'Inteligencia', icon: PresentationChartLineIcon, path: '/dashboard', roles: ['admin', 'medico', 'paciente'] },
-        { name: 'Agenda Médica', icon: CalendarDaysIcon, path: '/citas', roles: ['admin', 'medico', 'paciente'] },
-        { name: 'Recetario', icon: DocumentTextIcon, path: '/recetas', roles: ['admin', 'medico'] },
-        { name: 'Vademécum IA', icon: SparklesIcon, path: '/farmacos', roles: ['admin', 'medico'] },
+        { name: 'Inicio', icon: HomeIcon, path: '/home', roles: ['superadmin', 'admin', 'medico', 'contador', 'cliente', 'paciente'] },
+        { name: 'Dashboard y Métricas', icon: PresentationChartLineIcon, path: '/dashboard', roles: ['superadmin', 'admin', 'medico'] },
       ]
     },
     {
-      title: 'Gestión Comercial',
-      roles: ['admin'],
+      title: 'Recepción & Consulta',
+      roles: ['superadmin', 'admin', 'medico', 'contador', 'cliente', 'paciente'],
       items: [
-        { name: 'Órdenes Trabajo', icon: ClipboardDocumentCheckIcon, path: '/ordenes', roles: ['admin'] },
-        { name: 'Cotizaciones', icon: TicketIcon, path: '/cotizaciones', roles: ['admin'] },
-        { name: 'Facturación', icon: FacturaIcon, path: '/facturas', roles: ['admin'] },
+        { name: 'Pacientes', icon: PatientsIcon, path: '/pacientes', roles: ['superadmin', 'admin', 'medico'] },
+        { name: 'Agenda de Citas', icon: CalendarDaysIcon, path: '/citas', roles: ['superadmin', 'admin', 'medico', 'cliente', 'paciente'] },
+        { name: 'Turnos y Kiosco', icon: TicketIcon, path: '/turnos', roles: ['superadmin', 'admin', 'medico', 'contador', 'cliente', 'paciente'] },
+        { name: 'Médicos', icon: MedicoIcon, path: '/medicos', roles: ['superadmin', 'admin', 'paciente'] },
+        { name: 'Recetas Médicas', icon: DocumentTextIcon, path: '/recetas', roles: ['superadmin', 'admin', 'medico'] },
+        { name: 'Medicamentos (Vademécum)', icon: SparklesIcon, path: '/farmacos', roles: ['superadmin', 'admin', 'medico'] },
+        { name: 'WhatsApp Asistente', icon: ChatBubbleLeftRightIcon, path: '/whatsapp', roles: ['superadmin', 'admin', 'medico', 'contador'] },
       ]
     },
     {
-      title: 'Catálogos y Control',
-      roles: ['admin', 'medico', 'paciente'],
+      title: 'Laboratorio Clínico',
+      roles: ['superadmin', 'admin', 'medico', 'contador', 'cliente'],
       items: [
-        { name: 'Expedientes', icon: PatientsIcon, path: '/pacientes', roles: ['admin'] },
-        { name: 'Corporativos', icon: ClientIcon, path: '/clientes', roles: ['admin'] },
-        { name: 'Especialistas', icon: MedicoIcon, path: '/medicos', roles: ['admin', 'paciente'] },
-        { name: 'Laboratorio', icon: BeakerIcon, path: '/laboratorio', roles: ['admin', 'medico'] },
-        { name: 'Resultados Equipos', icon: ChartBarIcon, path: '/monitoreo-equipos', roles: ['admin'] },
+        { name: 'Órdenes de Exámenes', icon: ClipboardDocumentCheckIcon, path: '/ordenes', roles: ['superadmin', 'admin', 'contador'] },
+        { name: 'Resultados de Laboratorio', icon: BeakerIcon, path: '/laboratorio', roles: ['superadmin', 'admin', 'medico', 'cliente'] },
+        { name: 'Conexión de Equipos', icon: ChartBarIcon, path: '/monitoreo-equipos', roles: ['superadmin', 'admin'] },
+      ]
+    },
+    {
+      title: 'Caja & Facturación',
+      roles: ['superadmin', 'admin', 'contador', 'cliente'],
+      items: [
+        { name: 'Facturación', icon: FacturaIcon, path: '/facturas', roles: ['superadmin', 'admin', 'contador', 'cliente'] },
+        { name: 'Cotizaciones', icon: TicketIcon, path: '/cotizaciones', roles: ['superadmin', 'admin', 'contador', 'cliente'] },
+        { name: 'Empresas y Convenios', icon: ClientIcon, path: '/clientes', roles: ['superadmin', 'admin', 'contador'] },
       ]
     },
     {
       title: 'Administración',
-      roles: ['admin'],
+      roles: ['superadmin', 'admin', 'contador'],
       items: [
-        { name: 'Reportes Gen.', icon: DocumentChartBarIcon, path: '/reportes', roles: ['admin'] },
-        { name: 'Usuarios', icon: UsersIcon, path: '/usuarios', roles: ['admin'] },
-        { name: 'Configuración', icon: CogIcon, path: '/config', roles: ['admin'] },
-        { name: 'Bitácora', icon: ListBulletIcon, path: '/logs', roles: ['admin'] },
+        // { name: 'Clínicas (SaaS)', icon: BuildingOffice2Icon, path: '/organizaciones', roles: ['superadmin'] }, // Oculto temporalmente a petición
+        { name: 'Reportes', icon: DocumentChartBarIcon, path: '/reportes', roles: ['superadmin', 'admin', 'contador'] },
+        { name: 'Usuarios y Roles', icon: UsersIcon, path: '/usuarios', roles: ['superadmin', 'admin'] },
+        { name: 'Configuración', icon: CogIcon, path: '/config', roles: ['superadmin', 'admin'] },
+        { name: 'Bitácora del Sistema', icon: ListBulletIcon, path: '/logs', roles: ['superadmin', 'admin'] },
       ]
     }
   ];
@@ -94,7 +113,8 @@ export default function Sidebar({ isOpen, setIsOpen }) {
     .map(sec => ({
       ...sec,
       items: sec.items.filter(item => item.roles.includes(rol))
-    }));
+    }))
+    .filter(sec => sec.items.length > 0);
 
   const styles = UIClasses.layout;
 
@@ -105,6 +125,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
         <button 
           onClick={() => setIsOpen(!isOpen)} 
           className={styles.toggleButton}
+          title={isOpen ? "Contraer menú" : "Expandir menú"}
         >
           {isOpen ? <XMarkIcon className={styles.iconButton} /> : <Bars3Icon className={styles.iconButton} />}
         </button>
@@ -119,7 +140,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
                   className={({ isActive }) => `${styles.collapsedIcon} ${isActive ? styles.collapsedActive : ''}`}
                   title={item.name}
                 >
-                  <item.icon className="w-5 h-5" />
+                  <item.icon className={styles.navIcon} />
                 </NavLink>
               ))
             )}
@@ -129,24 +150,21 @@ export default function Sidebar({ isOpen, setIsOpen }) {
 
       {/* 2. Expanded Sidebar Panel */}
       <Motion.div 
-        initial={false}
-        animate={{ 
-          width: isOpen ? 320 : 0, 
-          opacity: isOpen ? 1 : 0,
-          x: isOpen ? 0 : -20 
-        }}
-        transition={UIClasses.motion.springSoft}
-        className={`${styles.expandedPanel} overflow-x-hidden`}
+        {...UIClasses.motion.sidebarDrawer(isOpen)}
+        className={styles.expandedPanel}
+        id="tour-sidebar"
       >
-        <div className="min-w-[320px] h-full flex flex-col">
+        <div className={styles.expandedInnerContainer}>
           <div className={styles.panelHeader}>
-            <div className="flex items-center gap-4">
-              <div className="p-2.5 bg-indigo-600 rounded-xl shadow-lg shadow-indigo-500/20">
-                <BeakerIcon className="w-6 h-6 text-white" />
+            <div className={styles.brandWrapper}>
+              <div className={styles.brandIconWrapper}>
+                <BeakerIcon className={styles.brandIcon} />
               </div>
-              <div className="flex flex-col">
-                <span className={styles.panelTitle}>LABSYS <span className="text-indigo-500 font-medium">PRO</span></span>
-                <span className={styles.panelSubtitle}>HIS Management Suite</span>
+              <div className={styles.brandTextWrapper}>
+                <span className={styles.panelTitle}>LABSYS <span className={styles.brandAccent}>PRO</span></span>
+                <span className={`${styles.panelSubtitle} truncate max-w-[170px] block`} title={clinicaNombre}>
+                  {clinicaNombre}
+                </span>
               </div>
             </div>
           </div>
@@ -154,20 +172,29 @@ export default function Sidebar({ isOpen, setIsOpen }) {
           <nav className={styles.navList}>
             {sections.map((section) => (
               <div key={section.title} className={styles.navItem}>
-                <h2 className={styles.sectionTitle}>{section.title}</h2>
-                <div className="space-y-1">
-                  {section.items.map((item) => (
-                    <NavLink
-                      key={item.name}
-                      to={item.path}
-                      className={({ isActive }) => 
-                        `${styles.navLinkBase} ${isActive ? styles.navLinkActive : styles.navLinkInactive}`
-                      }
-                    >
-                      <item.icon className={styles.navIcon} />
-                      <span className={styles.navText}>{item.name}</span>
-                    </NavLink>
-                  ))}
+                <h2 className={section.title ? styles.sectionTitle : "hidden"}>{section.title}</h2>
+                <div className={styles.navSubList}>
+                  {section.items.map((item) => {
+                    const navId = item.path === '/citas' ? 'tour-nav-citas' 
+                      : item.path === '/pacientes' ? 'tour-nav-pacientes' 
+                      : item.path === '/laboratorio' ? 'tour-nav-laboratorio' 
+                      : item.path === '/whatsapp' ? 'tour-nav-whatsapp' 
+                      : undefined;
+
+                    return (
+                      <NavLink
+                        key={item.name}
+                        to={item.path}
+                        id={navId}
+                        className={({ isActive }) => 
+                          `${styles.navLinkBase} ${isActive ? styles.navLinkActive : styles.navLinkInactive}`
+                        }
+                      >
+                        <item.icon className={styles.navIcon} />
+                        <span className={styles.navText}>{item.name}</span>
+                      </NavLink>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -175,26 +202,52 @@ export default function Sidebar({ isOpen, setIsOpen }) {
 
           {/* User Profile Section */}
           <div className={styles.footerContainer}>
-            <div className="relative">
+            <div className={styles.userWrapper}>
               <button onClick={toggleUsuarioMenu} className={styles.userButton}>
                 <div className={styles.userAvatar}>
                   {nickname.substring(0, 2).toUpperCase()}
                 </div>
-                <div className="flex-1 text-left truncate">
-                  <p className="text-xs font-black text-white">{nickname}</p>
-                  <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mt-1">{rol}</p>
+                <div className={styles.userInfoWrapper}>
+                  <p className={styles.userName}>{nickname}</p>
+                  <p className={`${styles.userRole} truncate max-w-[120px]`} title={clinicaNombre}>
+                    {rol} {rol !== 'superadmin' ? `• ${clinicaNombre}` : '• Global'}
+                  </p>
                 </div>
-                <ChevronDownIcon className={`w-3 h-3 text-zinc-600 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
+                <ChevronDownIcon className={`${styles.userChevron} ${userMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
               <AnimatePresence>
                 {userMenuOpen && (
                   <Motion.div 
-                    {...UIClasses.motion.modal}
+                    {...UIClasses.motion.userMenuPopover}
                     className={styles.userMenu}
                   >
+                    {(rol === 'admin' || rol === 'superadmin') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setShowBackupModal(true);
+                        }}
+                        className="w-full text-left px-4 py-2.5 text-xs text-slate-600 hover:bg-slate-100 flex items-center gap-2 font-medium border-b border-slate-100 transition-colors"
+                      >
+                        <CircleStackIcon className="w-4 h-4 text-emerald-600" />
+                        Copia de Seguridad (Backup)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        setShowLegalModal(true);
+                      }}
+                      className="w-full text-left px-4 py-2.5 text-xs text-slate-600 hover:bg-slate-100 flex items-center gap-2 font-medium border-b border-slate-100 transition-colors"
+                    >
+                      <ShieldCheckIcon className="w-4 h-4 text-indigo-600" />
+                      Términos & Descargo Legal
+                    </button>
                     <button onClick={logout} className={styles.logoutButton}>
-                      <ArrowRightOnRectangleIcon className="w-4 h-4" />
+                      <ArrowRightOnRectangleIcon className={styles.navIcon} />
                       Cerrar sesión
                     </button>
                   </Motion.div>
@@ -202,6 +255,16 @@ export default function Sidebar({ isOpen, setIsOpen }) {
               </AnimatePresence>
             </div>
           </div>
+
+          <LegalDisclaimerModal
+            isOpen={showLegalModal}
+            onClose={() => setShowLegalModal(false)}
+          />
+
+          <BackupModal
+            isOpen={showBackupModal}
+            onClose={() => setShowBackupModal(false)}
+          />
         </div>
       </Motion.div>
     </div>

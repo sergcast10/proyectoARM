@@ -100,3 +100,13 @@ h1, h2, h3, h4, .font-heading {
 .react-datepicker__year-read-view--down-arrow, .react-datepicker__month-read-view--down-arrow, .react-datepicker__month-year-read-view--down-arrow {
   margin-top: 2px !important;
 }
+
+/* ♿ Accesibilidad: Respetar preferencia de reducción de movimiento (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

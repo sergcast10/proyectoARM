@@ -1,12 +1,14 @@
 const express = require('express');
 const router = express.Router();
+const auth = require('../middleware/validar');
+const { permitirRoles } = require('../middleware/validar');
 
 /**
  * @desc    Enviar mensaje broadcast a través de Socket.io
  * @route   POST /api/socket/broadcast
- * @access  Private (Requeriría auth middleware en un escenario real)
+ * @access  Private (Admin / SuperAdmin)
  */
-router.post('/broadcast', (req, res) => {
+router.post('/broadcast', auth, permitirRoles('admin', 'superadmin'), (req, res) => {
   const { message, room } = req.body;
   const io = req.app.get('io');
   

@@ -9,6 +9,11 @@ services:
       - VITE_API_URL=${VITE_API_URL:-http://localhost:3000/api}
       - VITE_PORT=${PORT_FRONTEND:-5200}
 
+    # ✅ Reinicio automático y dependencia del backend
+    restart: unless-stopped
+    depends_on:
+      - backend
+
     # ✅ Red única para comunicación interna
     networks:
       - dashboard_net
@@ -23,21 +28,37 @@ services:
   backend:
     container_name: dashboard-backend
     image: dashboard-backend:latest
+    command: node server.js
 
-    # ✅ Variables de entorno inyectadas dinámicamente con valores predeterminados por si no hay .env
+    # ✅ Variables de entorno inyectadas desde .env (sin credenciales en código duro)
     environment:
       - PORT=${PORT_BACKEND:-3000}
       - NODE_ENV=production
       - MONGO_URI=${MONGO_URI:-mongodb://mongo:27017/dashboardDB}
-      - JWT_SECRET=${JWT_SECRET:-prod_secret_token_123456}
-      - SESSION_SECRET=${SESSION_SECRET:-prod_secret_session_secure_789}
-      - MACHINE_API_KEY=${MACHINE_API_KEY:-MI_CLAVE_SECRETA_123}
-      - WHO_CLIENT_ID=${WHO_CLIENT_ID:-64ddadb8-ceb8-463a-aa61-b53128471864_e0b55810-320c-4c5e-ac60-6feca9e66f3f}
-      - WHO_CLIENT_SECRET=${WHO_CLIENT_SECRET:-rtQVOlceUR07cgkISxwrpMeWMWawiS0M6/CFg2154GM=}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-AIzaSyBe3ZkYBCjoi7krhTmQkcqOPf5JFjjO0L4}
+      - JWT_SECRET=${JWT_SECRET}
+      - SESSION_SECRET=${SESSION_SECRET}
+      - MACHINE_API_KEY=${MACHINE_API_KEY}
+      - ADMIN_DEFAULT_PASSWORD=${ADMIN_DEFAULT_PASSWORD}
+      - WHO_CLIENT_ID=${WHO_CLIENT_ID}
+      - WHO_CLIENT_SECRET=${WHO_CLIENT_SECRET}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
       - FRONTEND_PRODUCTION_ORIGIN=${FRONTEND_PRODUCTION_ORIGIN:-http://localhost:5200}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5200}
-      - FACTURAPI_KEY=${FACTURAPI_KEY:-sk_live_tu_llave_aqui}
+      - FACTURAPI_KEY=${FACTURAPI_KEY}
+      - SOCKET_ENABLED=${SOCKET_ENABLED:-true}
+      - SYSTEM_OID=${SYSTEM_OID}
+      - RESEND_API_KEY=${RESEND_API_KEY}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-465}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+      - SMTP_FROM=${SMTP_FROM}
+      - PUBLIC_TUNNEL_URL=${PUBLIC_TUNNEL_URL:-}
+
+    # ✅ Persistencia de sesión de WhatsApp (LocalAuth) y comunicación de túnel
+    volumes:
+      - whatsapp_auth:/app/.wwebjs_auth
+      - ./scratch:/app/scratch
 
     # ✅ Exposición directa del puerto backend
     ports:
@@ -120,8 +141,22 @@ services:
       timeout: 10s
       retries: 5
 
+  # 🌐 Túnel Cloudflare para conexión pública de Kiosco y celulares 4G/5G
+  tunnel:
+    container_name: dashboard-tunnel
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ${CLOUDFLARE_TUNNEL_COMMAND:-tunnel --no-autoupdate --url http://frontend:80}
+    networks:
+      - dashboard_net
+    depends_on:
+      - frontend
+    profiles:
+      - tunnel
+
 volumes:
   mongo_data:
+  whatsapp_auth:
 
 networks:
   dashboard_net:

@@ -1,5 +1,0 @@
---- NATIVE SECURITY VERIFICATION ---
-Ô£à PASS: Machine results rejected without API Key (401)
-­ƒö┤ FAIL: Machine results rejected with valid API Key 500
-­ƒö┤ FAIL: Login returned status 400 error: "password" length must be at least 6 characters long
---- VERIFICATION COMPLETE ---
