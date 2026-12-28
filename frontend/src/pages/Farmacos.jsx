@@ -23,6 +23,9 @@ import {
 } from '@heroicons/react/24/outline';
 import { motion as Motion } from 'framer-motion';
 import { useEffect, useState, useMemo } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { toast } from 'react-toastify';
 import { 
   listarFarmacos, 
@@ -42,6 +45,28 @@ import LocalizadorFarmaciasModal from '@/components/LocalizadorFarmaciasModal';
 import FarmacoModal from '@/components/FarmacoModal';
 import { UI } from '@/components/ui/UI';
 import { UIClasses } from '@/styles/UIClasses';
+
+const loteFarmacoSchema = z.object({
+  numeroLote: z.string().trim().min(1, 'El número de lote es obligatorio'),
+  fechaCaducidad: z.string().min(1, 'La fecha de caducidad es obligatoria'),
+  cantidad: z
+    .string()
+    .trim()
+    .min(1, 'Ingrese la cantidad')
+    .refine((v) => !isNaN(Number(v)) && Number(v) >= 1, 'La cantidad debe ser al menos 1'),
+  precioCompra: z.union([z.string(), z.number()]).optional().default('')
+});
+
+const ajusteStockSchema = z.object({
+  tipoMovimiento: z.enum(['entrada', 'salida', 'merma', 'ajuste_inventario']),
+  cantidad: z
+    .string()
+    .trim()
+    .min(1, 'Ingrese la cantidad')
+    .refine((v) => !isNaN(Number(v)) && Number(v) >= 1, 'La cantidad debe ser al menos 1'),
+  motivo: z.string().trim().min(1, 'El motivo o justificación es obligatorio'),
+  numeroLote: z.string().optional().default('')
+});
 
 export default function Farmacos({ isKiosk = false }) {
   const [farmacos, setFarmacos] = useState([]);
@@ -87,39 +112,40 @@ export default function Farmacos({ isKiosk = false }) {
   const [syncProgress, setSyncProgress] = useState(0);
   const [syncText, setSyncText] = useState("");
 
-  // Formularios
-  const [formData, setFormData] = useState({
-    nombreComercial: '',
-    nombreGenerico: '',
-    claveInsumo: '',
-    codigoBarras: '',
-    presentacion: '',
-    categoria: 'otros',
-    fraccionControl: 'libre_venta',
-    precioCosto: 0,
-    precioVenta: 0,
-    stockMinimo: 5,
-    puntoReorden: 10,
-    ubicacionAlmacen: 'Estante Principal',
-    descripcion: '',
-    activo: true,
-    requiereReceta: false,
-    enFarmacia: true
+  // Formularios validados con React Hook Form + Zod
+  const {
+    register: registerLote,
+    handleSubmit: handleSubmitLote,
+    reset: resetLote,
+    formState: { errors: errorsLote, isSubmitting: isSubmittingLote }
+  } = useForm({
+    resolver: zodResolver(loteFarmacoSchema),
+    defaultValues: {
+      numeroLote: '',
+      fechaCaducidad: '',
+      cantidad: '',
+      precioCompra: ''
+    }
   });
 
-  const [loteData, setLoteData] = useState({
-    numeroLote: '',
-    fechaCaducidad: '',
-    cantidad: '',
-    precioCompra: ''
+  const {
+    register: registerAjuste,
+    handleSubmit: handleSubmitAjuste,
+    setValue: setValueAjuste,
+    watch: watchAjuste,
+    reset: resetAjuste,
+    formState: { errors: errorsAjuste, isSubmitting: isSubmittingAjuste }
+  } = useForm({
+    resolver: zodResolver(ajusteStockSchema),
+    defaultValues: {
+      tipoMovimiento: 'entrada',
+      cantidad: '',
+      motivo: '',
+      numeroLote: ''
+    }
   });
 
-  const [ajusteData, setAjusteData] = useState({
-    tipoMovimiento: 'entrada',
-    cantidad: '',
-    motivo: '',
-    numeroLote: ''
-  });
+  const tipoMovimientoAjuste = watchAjuste('tipoMovimiento');
 
   const fetchFarmacosYResumen = async () => {
     setLoading(true);
@@ -147,24 +173,6 @@ export default function Farmacos({ isKiosk = false }) {
 
   const handleEdit = (f) => {
     setEditItem(f);
-    setFormData({
-      nombreComercial: f.nombreComercial || '',
-      nombreGenerico: f.nombreGenerico || '',
-      claveInsumo: f.claveInsumo || '',
-      codigoBarras: f.codigoBarras || '',
-      presentacion: f.presentacion || '',
-      categoria: f.categoria || 'otros',
-      fraccionControl: f.fraccionControl || 'libre_venta',
-      precioCosto: f.precioCosto || 0,
-      precioVenta: f.precioVenta || 0,
-      stockMinimo: f.stockMinimo || 5,
-      puntoReorden: f.puntoReorden || 10,
-      ubicacionAlmacen: f.ubicacionAlmacen || 'Estante Principal',
-      descripcion: f.descripcion || '',
-      activo: f.activo !== undefined ? f.activo : true,
-      requiereReceta: f.requiereReceta || false,
-      enFarmacia: f.enFarmacia !== undefined ? f.enFarmacia : true
-    });
     setShowModal(true);
   };
 
@@ -196,44 +204,25 @@ export default function Farmacos({ isKiosk = false }) {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      if (editItem) {
-        await actualizarFarmaco(editItem._id, formData);
-        toast.success("Fármaco e inventario actualizados");
-      } else {
-        await crearFarmaco(formData);
-        toast.success("Fármaco añadido al catálogo");
-      }
-      setShowModal(false);
-      setEditItem(null);
-      fetchFarmacosYResumen();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Error al guardar");
-    }
-  };
-
   const handleOpenLotes = (f) => {
     setSelectedFarmaco(f);
-    setLoteData({
+    resetLote({
       numeroLote: '',
       fechaCaducidad: '',
       cantidad: '',
-      precioCompra: f.precioCosto || ''
+      precioCompra: f.precioCosto !== undefined && f.precioCosto !== null ? String(f.precioCosto) : ''
     });
     setShowLoteModal(true);
   };
 
-  const handleGuardarLote = async (e) => {
-    e.preventDefault();
-    if (!selectedFarmaco || !loteData.numeroLote || !loteData.fechaCaducidad || !loteData.cantidad) {
-      toast.warning("Por favor complete todos los campos requeridos del lote.");
-      return;
-    }
+  const onGuardarLote = async (data) => {
+    if (!selectedFarmaco) return;
     try {
-      await registrarLoteFarmaco(selectedFarmaco._id, loteData);
-      toast.success(`Lote ${loteData.numeroLote} registrado exitosamente.`);
+      await registrarLoteFarmaco(selectedFarmaco._id, {
+        ...data,
+        cantidad: Number(data.cantidad)
+      });
+      toast.success(`Lote ${data.numeroLote} registrado exitosamente.`);
       setShowLoteModal(false);
       fetchFarmacosYResumen();
     } catch (err) {
@@ -256,7 +245,7 @@ export default function Farmacos({ isKiosk = false }) {
 
   const handleOpenAjuste = (f) => {
     setSelectedFarmaco(f);
-    setAjusteData({
+    resetAjuste({
       tipoMovimiento: 'entrada',
       cantidad: '',
       motivo: '',
@@ -265,14 +254,13 @@ export default function Farmacos({ isKiosk = false }) {
     setShowAjusteModal(true);
   };
 
-  const handleGuardarAjuste = async (e) => {
-    e.preventDefault();
-    if (!selectedFarmaco || !ajusteData.cantidad || !ajusteData.motivo) {
-      toast.warning("Ingrese la cantidad y el motivo del ajuste.");
-      return;
-    }
+  const onGuardarAjuste = async (data) => {
+    if (!selectedFarmaco) return;
     try {
-      await ajustarStockFarmaco(selectedFarmaco._id, ajusteData);
+      await ajustarStockFarmaco(selectedFarmaco._id, {
+        ...data,
+        cantidad: Number(data.cantidad)
+      });
       toast.success("Ajuste de stock registrado.");
       setShowAjusteModal(false);
       fetchFarmacosYResumen();
@@ -414,7 +402,7 @@ export default function Farmacos({ isKiosk = false }) {
               </UI.Btn>
 
               <UI.Btn 
-                onClick={() => { setEditItem(null); setFormData({ nombreComercial: '', nombreGenerico: '', claveInsumo: '', codigoBarras: '', presentacion: '', categoria: 'otros', fraccionControl: 'libre_venta', precioCosto: 0, precioVenta: 0, stockMinimo: 5, puntoReorden: 10, ubicacionAlmacen: 'Estante Principal', descripcion: '', activo: true, requiereReceta: false, enFarmacia: true }); setShowModal(true); }}
+                onClick={() => { setEditItem(null); setShowModal(true); }}
                 variant="primary"
                 icon={PlusIcon}
               >
@@ -1151,7 +1139,7 @@ export default function Farmacos({ isKiosk = false }) {
                   </div>
 
                   {/* Formulario para registrar nueva entrada de lote */}
-                  <form onSubmit={handleGuardarLote} className="p-5 bg-indigo-50/50 rounded-2xl border border-indigo-100 space-y-4">
+                  <form onSubmit={handleSubmitLote(onGuardarLote)} noValidate className="p-5 bg-indigo-50/50 rounded-2xl border border-indigo-100 space-y-4">
                     <h3 className="text-xs font-black uppercase tracking-wider text-indigo-900 flex items-center gap-2">
                       <PlusIcon className="w-4 h-4 text-indigo-600" />
                       Registrar Nueva Entrada de Lote
@@ -1161,16 +1149,16 @@ export default function Farmacos({ isKiosk = false }) {
                       <UI.Input 
                         label="Número de Lote"
                         required
-                        value={loteData.numeroLote}
-                        onChange={(e) => setLoteData({ ...loteData, numeroLote: e.target.value })}
                         placeholder="Ej. LOT-2026-A1"
+                        error={errorsLote.numeroLote?.message}
+                        {...registerLote('numeroLote')}
                       />
                       <UI.Input 
                         label="Fecha de Caducidad"
                         type="date"
                         required
-                        value={loteData.fechaCaducidad}
-                        onChange={(e) => setLoteData({ ...loteData, fechaCaducidad: e.target.value })}
+                        error={errorsLote.fechaCaducidad?.message}
+                        {...registerLote('fechaCaducidad')}
                       />
                     </div>
 
@@ -1180,22 +1168,21 @@ export default function Farmacos({ isKiosk = false }) {
                         type="number"
                         min="1"
                         required
-                        value={loteData.cantidad}
-                        onChange={(e) => setLoteData({ ...loteData, cantidad: e.target.value })}
                         placeholder="Ej. 50"
+                        error={errorsLote.cantidad?.message}
+                        {...registerLote('cantidad')}
                       />
                       <UI.Input 
                         label="Precio de Compra / Costo ($)"
                         type="number"
                         step="0.01"
-                        value={loteData.precioCompra}
-                        onChange={(e) => setLoteData({ ...loteData, precioCompra: e.target.value })}
                         placeholder="Ej. 45.00"
+                        {...registerLote('precioCompra')}
                       />
                     </div>
 
-                    <UI.Btn type="submit" variant="primary" className="w-full">
-                      Ingresar Lote al Almacén
+                    <UI.Btn type="submit" variant="primary" disabled={isSubmittingLote} className="w-full">
+                      {isSubmittingLote ? 'Ingresando Lote...' : 'Ingresar Lote al Almacén'}
                     </UI.Btn>
                   </form>
                 </div>
@@ -1222,11 +1209,11 @@ export default function Farmacos({ isKiosk = false }) {
                   </button>
                 </div>
 
-                <form onSubmit={handleGuardarAjuste} className="p-6 space-y-4">
+                <form onSubmit={handleSubmitAjuste(onGuardarAjuste)} noValidate className="p-6 space-y-4">
                   <UI.Select 
                     label="Tipo de Movimiento"
-                    value={ajusteData.tipoMovimiento}
-                    onChange={(e) => setAjusteData({ ...ajusteData, tipoMovimiento: e.target.value })}
+                    value={tipoMovimientoAjuste}
+                    onChange={(e) => setValueAjuste('tipoMovimiento', e?.target?.value ?? e, { shouldValidate: true })}
                     options={[
                       { id: 'entrada', nombre: '➕ Entrada Manual' },
                       { id: 'salida', nombre: '➖ Salida de Inventario' },
@@ -1240,25 +1227,25 @@ export default function Farmacos({ isKiosk = false }) {
                     type="number"
                     min="1"
                     required
-                    value={ajusteData.cantidad}
-                    onChange={(e) => setAjusteData({ ...ajusteData, cantidad: e.target.value })}
                     placeholder="Ej. 10"
+                    error={errorsAjuste.cantidad?.message}
+                    {...registerAjuste('cantidad')}
                   />
 
                   <UI.Input 
                     label="Motivo o Justificación"
                     required
-                    value={ajusteData.motivo}
-                    onChange={(e) => setAjusteData({ ...ajusteData, motivo: e.target.value })}
                     placeholder="Ej. Merma por vencimiento / Ajuste de inventario físico"
+                    error={errorsAjuste.motivo?.message}
+                    {...registerAjuste('motivo')}
                   />
 
                   <div className="flex gap-3 pt-2">
-                    <UI.Btn variant="secondary" onClick={() => setShowAjusteModal(false)} className="flex-1">
+                    <UI.Btn variant="secondary" type="button" onClick={() => setShowAjusteModal(false)} className="flex-1">
                       Cancelar
                     </UI.Btn>
-                    <UI.Btn type="submit" variant="primary" className="flex-1">
-                      Aplicar Ajuste
+                    <UI.Btn type="submit" variant="primary" disabled={isSubmittingAjuste} className="flex-1">
+                      {isSubmittingAjuste ? 'Aplicando...' : 'Aplicar Ajuste'}
                     </UI.Btn>
                   </div>
                 </form>

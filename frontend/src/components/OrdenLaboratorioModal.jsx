@@ -6,7 +6,6 @@ import { UI } from '@/components/ui/UI';
 import { UIClasses } from '@/styles/UIClasses';
 import {
   BeakerIcon,
-  BoltIcon,
   CalculatorIcon,
   CheckCircleIcon,
   CheckIcon,
@@ -16,11 +15,24 @@ import {
   SparklesIcon,
   TrashIcon,
   UserCircleIcon,
-  UserIcon,
   XMarkIcon
 } from '@heroicons/react/24/outline';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import Swal from 'sweetalert2';
+
+const itemManualLabSchema = z.object({
+  estudio: z.string().trim().min(1, 'Ingresa el nombre del análisis de laboratorio'),
+  codigo: z.string().optional().default(''),
+  precio: z
+    .string()
+    .trim()
+    .min(1, 'Ingresa un precio')
+    .refine((val) => !isNaN(Number(val)) && Number(val) > 0, 'Ingresa un precio mayor a $0'),
+  iva: z.enum(['16', '8', '0'])
+});
 
 // 🔬 Catálogo Maestro de Análisis Clínicos Frecuentes
 const ANALISIS_LABORATORIO_PREDEFINIDOS = [
@@ -76,13 +88,25 @@ export default function OrdenLaboratorioModal({
   // Lista de Análisis Clínicos Agregados a la Orden
   const [estudiosCapturados, setEstudiosCapturados] = useState([]);
 
-  // Formulario Manual
-  const [itemManual, setItemManual] = useState({
-    estudio: '',
-    codigo: '',
-    precio: '',
-    iva: '16'
+  // Formulario Manual validado con React Hook Form + Zod
+  const {
+    register: registerManual,
+    handleSubmit: handleSubmitManual,
+    setValue: setValueManual,
+    watch: watchManual,
+    reset: resetManual,
+    formState: { errors: errorsManual }
+  } = useForm({
+    resolver: zodResolver(itemManualLabSchema),
+    defaultValues: {
+      estudio: '',
+      codigo: '',
+      precio: '',
+      iva: '16'
+    }
   });
+
+  const ivaManual = watchManual('iva');
 
   // Edición en Línea en la Tabla
   const [filaEditando, setFilaEditando] = useState(null);
@@ -183,10 +207,11 @@ export default function OrdenLaboratorioModal({
       setEstudiosCapturados([]);
       setBusquedaEstudio('');
       setMostrarCapturaManual(false);
+      resetManual({ estudio: '', codigo: '', precio: '', iva: '16' });
       setFilaEditando(null);
       setFilaTemporal({});
     }
-  }, [mostrar, orden, medicos]);
+  }, [mostrar, orden, medicos, resetManual]);
 
   const cerrarModal = () => {
     setFilaEditando(null);
@@ -274,27 +299,17 @@ export default function OrdenLaboratorioModal({
     setMostrarDropdownEstudios(false);
   };
 
-  // Agregar Manual
-  const handleAgregarManual = (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-
-    const nom = itemManual.estudio.trim();
-    if (!nom) {
-      return Swal.fire('Atención', 'Ingresa el nombre del análisis de laboratorio', 'warning');
-    }
-
-    const precioNum = parseFloat(itemManual.precio || 0);
-    if (isNaN(precioNum) || precioNum <= 0) {
-      return Swal.fire('Atención', 'Ingresa un precio válido mayor a $0', 'warning');
-    }
-
-    const ivaNum = parseFloat(itemManual.iva || 16);
+  // Agregar Manual validado con Zod
+  const onAgregarManual = (data) => {
+    const nom = data.estudio.trim();
+    const precioNum = parseFloat(data.precio);
+    const ivaNum = parseFloat(data.iva || '16');
     const totalNum = precioNum + (precioNum * ivaNum) / 100;
 
     const nuevo = {
       id: `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       estudio: nom,
-      codigo: itemManual.codigo || '',
+      codigo: data.codigo || '',
       cliente: clienteAsignado,
       medico: medicoSolicitante || (medicos[0]?.nombre || 'Sin médico'),
       precio: precioNum,
@@ -303,7 +318,7 @@ export default function OrdenLaboratorioModal({
     };
 
     setEstudiosCapturados((prev) => [...prev, nuevo]);
-    setItemManual({ estudio: '', codigo: '', precio: '', iva: '16' });
+    resetManual({ estudio: '', codigo: '', precio: '', iva: '16' });
     setMostrarCapturaManual(false);
   };
 
@@ -670,7 +685,7 @@ export default function OrdenLaboratorioModal({
                           type="button"
                           onClick={() => {
                             setMostrarCapturaManual(true);
-                            setItemManual({ ...itemManual, estudio: busquedaEstudio });
+                            setValueManual('estudio', busquedaEstudio, { shouldValidate: true });
                             setMostrarDropdownEstudios(false);
                           }}
                           className="block mx-auto mt-2 text-indigo-600 font-bold hover:underline"
@@ -728,7 +743,7 @@ export default function OrdenLaboratorioModal({
 
             {/* Formulario manual */}
             {mostrarCapturaManual && (
-              <form onSubmit={handleAgregarManual} className="mt-3 p-4 bg-white rounded-2xl border border-indigo-200 space-y-3">
+              <form onSubmit={handleSubmitManual(onAgregarManual)} noValidate className="mt-3 p-4 bg-white rounded-2xl border border-indigo-200 space-y-3">
                 <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                   Captura personalizada de análisis clínico:
                 </p>
@@ -737,17 +752,16 @@ export default function OrdenLaboratorioModal({
                     <UI.Input
                       label="Nombre del Estudio"
                       placeholder="Ej. Tamiz Neonatal Ampliado"
-                      value={itemManual.estudio}
-                      onChange={(e) => setItemManual({ ...itemManual, estudio: e.target.value })}
                       required
+                      error={errorsManual.estudio?.message}
+                      {...registerManual('estudio')}
                     />
                   </div>
                   <div className="md:col-span-2">
                     <UI.Input
                       label="Código (Opcional)"
                       placeholder="Ej. TNA"
-                      value={itemManual.codigo}
-                      onChange={(e) => setItemManual({ ...itemManual, codigo: e.target.value })}
+                      {...registerManual('codigo')}
                     />
                   </div>
                   <div className="md:col-span-2">
@@ -757,18 +771,18 @@ export default function OrdenLaboratorioModal({
                       step="0.01"
                       min="0"
                       placeholder="0.00"
-                      value={itemManual.precio}
-                      onChange={(e) => setItemManual({ ...itemManual, precio: e.target.value })}
                       required
+                      error={errorsManual.precio?.message}
+                      {...registerManual('precio')}
                     />
                   </div>
                   <div className="md:col-span-1">
                     <UI.Select
                       label="IVA"
-                      value={itemManual.iva}
+                      value={ivaManual}
                       onChange={(val) => {
                         const v = typeof val === 'object' && val !== null ? (val.target?.value ?? val.value ?? val.id ?? val) : val;
-                        setItemManual({ ...itemManual, iva: v });
+                        setValueManual('iva', v, { shouldValidate: true });
                       }}
                       options={[
                         { value: '16', label: '16%' },

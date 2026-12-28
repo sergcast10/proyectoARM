@@ -1,15 +1,23 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { 
   ClockIcon, 
   ExclamationTriangleIcon, 
-  XMarkIcon, 
-  UserIcon,
-  SparklesIcon,
-  CheckCircleIcon
+  SparklesIcon
 } from '@heroicons/react/24/outline';
 import { UI } from '@/components/ui/UI';
+import { UIClasses } from '@/styles/UIClasses';
 import { toast } from 'react-toastify';
 import { notificarImprevistoWhatsApp } from '@/api/citas';
+
+const imprevistoSchema = z.object({
+  medicoId: z.string().min(1, 'Debe seleccionar un médico'),
+  tipo: z.enum(['demora', 'cancelacion']),
+  minutosDemora: z.number().min(0),
+  motivoPersonalizado: z.string().max(500, 'Máximo 500 caracteres').optional().default('')
+});
 
 export default function ImprevistoMedicoModal({ 
   isOpen, 
@@ -18,29 +26,51 @@ export default function ImprevistoMedicoModal({
   medicoIdInicial = '',
   onNotificado = () => {} 
 }) {
-  const [medicoId, setMedicoId] = useState(medicoIdInicial || (medicos[0]?._id || ''));
-  const [tipo, setTipo] = useState('demora'); // 'demora' | 'cancelacion'
-  const [minutosDemora, setMinutosDemora] = useState(30);
-  const [motivoPersonalizado, setMotivoPersonalizado] = useState('');
-  const [loading, setLoading] = useState(false);
+  const defaultMedicoId = medicoIdInicial || (medicos[0]?._id || '');
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    reset,
+    formState: { errors, isSubmitting }
+  } = useForm({
+    resolver: zodResolver(imprevistoSchema),
+    defaultValues: {
+      medicoId: defaultMedicoId,
+      tipo: 'demora',
+      minutosDemora: 30,
+      motivoPersonalizado: ''
+    }
+  });
+
+  useEffect(() => {
+    if (isOpen) {
+      reset({
+        medicoId: medicoIdInicial || (medicos[0]?._id || ''),
+        tipo: 'demora',
+        minutosDemora: 30,
+        motivoPersonalizado: ''
+      });
+    }
+  }, [isOpen, medicoIdInicial, medicos, reset]);
+
+  const medicoId = watch('medicoId');
+  const tipo = watch('tipo');
+  const minutosDemora = watch('minutosDemora');
+  const motivoPersonalizado = watch('motivoPersonalizado');
 
   if (!isOpen) return null;
 
   const medicoSeleccionado = medicos.find(m => String(m._id) === String(medicoId)) || medicos[0];
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!medicoId && !medicoSeleccionado?._id) {
-      toast.error('Debe seleccionar un médico');
-      return;
-    }
-
-    setLoading(true);
+  const onSubmit = async (data) => {
     try {
-      const res = await notificarImprevistoWhatsApp(medicoId || medicoSeleccionado?._id, {
-        tipo,
-        minutosDemora: tipo === 'demora' ? Number(minutosDemora) : 0,
-        motivoPersonalizado
+      const res = await notificarImprevistoWhatsApp(data.medicoId, {
+        tipo: data.tipo,
+        minutosDemora: data.tipo === 'demora' ? Number(data.minutosDemora) : 0,
+        motivoPersonalizado: data.motivoPersonalizado || ''
       });
 
       toast.success(res.data?.message || 'Aviso de imprevisto enviado a los pacientes por WhatsApp');
@@ -48,21 +78,19 @@ export default function ImprevistoMedicoModal({
       onClose();
     } catch (err) {
       toast.error(err.response?.data?.message || err.response?.data?.error || 'Error al enviar aviso por WhatsApp');
-    } finally {
-      setLoading(false);
     }
   };
 
   const footer = (
     <div className="flex items-center justify-end gap-3">
-      <UI.Btn type="button" variant="secondary" onClick={onClose} disabled={loading}>
+      <UI.Btn type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
         Cancelar
       </UI.Btn>
       <UI.Btn 
         type="submit" 
         form="formImprevisto" 
         variant={tipo === 'cancelacion' ? 'danger' : 'warning'} 
-        loading={loading}
+        loading={isSubmitting}
         className="flex items-center gap-2"
       >
         <SparklesIcon className="w-4 h-4" />
@@ -79,7 +107,7 @@ export default function ImprevistoMedicoModal({
       tamano="2xl"
       footer={footer}
     >
-      <form id="formImprevisto" onSubmit={handleSubmit} className="space-y-6">
+      <form id="formImprevisto" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
         {/* Selección de Médico */}
         <div>
           <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
@@ -87,13 +115,14 @@ export default function ImprevistoMedicoModal({
           </label>
           <UI.Select
             value={medicoId || medicoSeleccionado?._id || ''}
-            onChange={(e) => setMedicoId(e.target.value)}
+            onChange={(e) => setValue('medicoId', e.target.value, { shouldValidate: true })}
             placeholder="-- Seleccionar Médico --"
             options={medicos.map(m => ({
               value: m._id,
               label: `Dr(a). ${m.nombre} ${m.apellidoPaterno || ''} (${m.especialidad || 'General'})`.trim()
             }))}
           />
+          {errors.medicoId && <p className={UIClasses.forms.error}>{errors.medicoId.message}</p>}
         </div>
 
         {/* Tipo de Imprevisto */}
@@ -104,7 +133,7 @@ export default function ImprevistoMedicoModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => setTipo('demora')}
+              onClick={() => setValue('tipo', 'demora', { shouldValidate: true })}
               className={`p-4 rounded-2xl border text-left transition-all ${
                 tipo === 'demora'
                   ? 'bg-amber-50/80 border-amber-300 ring-2 ring-amber-500/20 shadow-sm'
@@ -122,7 +151,7 @@ export default function ImprevistoMedicoModal({
 
             <button
               type="button"
-              onClick={() => setTipo('cancelacion')}
+              onClick={() => setValue('tipo', 'cancelacion', { shouldValidate: true })}
               className={`p-4 rounded-2xl border text-left transition-all ${
                 tipo === 'cancelacion'
                   ? 'bg-rose-50/80 border-rose-300 ring-2 ring-rose-500/20 shadow-sm'
@@ -151,7 +180,7 @@ export default function ImprevistoMedicoModal({
                 <button
                   key={mins}
                   type="button"
-                  onClick={() => setMinutosDemora(mins)}
+                  onClick={() => setValue('minutosDemora', mins, { shouldValidate: true })}
                   className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
                     minutosDemora === mins
                       ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
@@ -177,10 +206,10 @@ export default function ImprevistoMedicoModal({
                 ? 'Ej. Atención médica de urgencia en quirófano...' 
                 : 'Ej. Motivos de fuerza mayor no contemplados...'
             }
-            value={motivoPersonalizado}
-            onChange={(e) => setMotivoPersonalizado(e.target.value)}
+            {...register('motivoPersonalizado')}
             className="w-full text-xs p-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
+          {errors.motivoPersonalizado && <p className={UIClasses.forms.error}>{errors.motivoPersonalizado.message}</p>}
         </div>
 
         {/* Vista Previa del Mensaje de WhatsApp */}

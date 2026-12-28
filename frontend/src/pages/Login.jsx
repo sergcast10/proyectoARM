@@ -1,4 +1,7 @@
 import { useState, useEffect, useReducer } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import {
   ArrowRightIcon,
   LockClosedIcon,
@@ -20,9 +23,13 @@ import { UI } from '@/components/ui/UI';
 import LegalDisclaimerModal from '@/components/ui/LegalDisclaimerModal';
 import { actualizarAuthSocket } from '@/socket';
 
+const loginSchema = z.object({
+  nickname: z.string().trim().min(1, 'El usuario / nickname es obligatorio'),
+  password: z.string().min(1, 'La contraseña es obligatoria')
+});
+
 const initialAuthState = {
   step: 'credentials',
-  form: { nickname: '', password: '' },
   tempToken: '',
   codigo2FA: '',
   usuarioNickname2FA: '',
@@ -41,12 +48,6 @@ const initialAuthState = {
 
 function authReducer(state, action) {
   switch (action.type) {
-    case 'FIELD_CHANGE':
-      return {
-        ...state,
-        form: { ...state.form, [action.name]: action.value },
-        error: state.error ? '' : state.error
-      };
     case 'SET_LOADING':
       return { ...state, loading: action.payload };
     case 'SET_ERROR':
@@ -94,7 +95,6 @@ export default function LoginUsuario({ setToken }) {
   const [state, dispatch] = useReducer(authReducer, initialAuthState);
   const {
     step,
-    form,
     tempToken,
     codigo2FA,
     usuarioNickname2FA,
@@ -105,6 +105,15 @@ export default function LoginUsuario({ setToken }) {
     loading,
     error
   } = state;
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors }
+  } = useForm({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { nickname: '', password: '' }
+  });
 
   // Temporizador de reenvío independiente
   const [cooldownCanal, setCooldownCanal] = useState(0);
@@ -122,23 +131,13 @@ export default function LoginUsuario({ setToken }) {
     return () => clearInterval(timer);
   }, [cooldownCanal]);
 
-  function handleChange(e) {
-    const { name, value } = e.target;
-    dispatch({ type: 'FIELD_CHANGE', name, value });
-  }
-
   // Manejar Login Paso 1 (Credenciales)
-  async function handleSubmitCredentials(e) {
-    e.preventDefault();
-    if (!form.nickname || !form.password) {
-      return dispatch({ type: 'SET_ERROR', payload: 'Por favor completa todos los campos' });
-    }
-
+  async function onSubmitCredentials(data) {
     dispatch({ type: 'SET_LOADING', payload: true });
     dispatch({ type: 'SET_ERROR', payload: '' });
 
     try {
-      const res = await login(form);
+      const res = await login(data);
       
       // 🛡️ Si el backend indica que requiere 2FA
       if (res.status === '2fa_required') {
@@ -146,7 +145,7 @@ export default function LoginUsuario({ setToken }) {
           type: 'REQUIRE_2FA',
           payload: {
             tempToken: res.tempToken,
-            usuarioNickname2FA: res.nickname || form.nickname,
+            usuarioNickname2FA: res.nickname || data.nickname,
             infoCanales: {
               tieneEmail: res.tieneEmail,
               emailEnmascarado: res.emailEnmascarado,
@@ -296,28 +295,34 @@ export default function LoginUsuario({ setToken }) {
               {step === 'credentials' ? (
                 /* PASO 1: NICKNAME & PASSWORD */
                 <UI.AnimatedBox key="step-credentials" animation="fade">
-                  <form onSubmit={handleSubmitCredentials} className={styles.formWrapper}>
+                  <form onSubmit={handleSubmit(onSubmitCredentials)} noValidate className={styles.formWrapper}>
                     <div className={styles.fieldStack}>
                       <UI.Input 
                         label="Usuario / Nickname"
-                        name="nickname"
                         autoComplete="username"
                         iconLeft={<UserIcon className="w-5 h-5" />}
-                        value={form.nickname}
-                        onChange={handleChange}
                         placeholder="ej. dr_garcia"
+                        error={errors.nickname?.message}
                         autoFocus
+                        {...register('nickname', {
+                          onChange: () => {
+                            if (error) dispatch({ type: 'SET_ERROR', payload: '' });
+                          }
+                        })}
                       />
                       
                       <UI.Input 
                         label="Contraseña"
-                        name="password"
                         type="password"
                         autoComplete="current-password"
                         iconLeft={<LockClosedIcon className="w-5 h-5" />}
-                        value={form.password}
-                        onChange={handleChange}
                         placeholder="••••••••"
+                        error={errors.password?.message}
+                        {...register('password', {
+                          onChange: () => {
+                            if (error) dispatch({ type: 'SET_ERROR', payload: '' });
+                          }
+                        })}
                       />
                     </div>
 

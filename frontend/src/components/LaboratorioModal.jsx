@@ -22,6 +22,7 @@ import { AREAS_LABORATORIO, TIPOS_MUESTRA, PLANTILLAS_MAESTRAS } from '@/utils/p
 
 export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSaveAndDispatch = null }) {
   const {
+    register,
     formData,
     errores,
     ordenes,
@@ -40,7 +41,6 @@ export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSa
     handleCambiarClienteEmpresa,
     handleCambiarSubEstudio,
     handleAplicarPlantillaManual,
-    handleChange,
     handleAgregarParametro,
     handleEliminarParametro,
     handleParametroChange,
@@ -211,10 +211,8 @@ export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSa
                 </label>
                 <input
                   type="text"
-                  name="pacienteTelefono"
                   placeholder="Ej: 5512345678"
-                  value={formData.pacienteTelefono}
-                  onChange={handleChange}
+                  {...register('pacienteTelefono')}
                   className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none font-mono font-medium text-slate-800"
                 />
                 <span className="text-[10px] text-slate-400 block mt-0.5">
@@ -231,10 +229,8 @@ export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSa
                 </label>
                 <input
                   type="text"
-                  name="pacienteNombre"
                   placeholder="Nombre completo del paciente"
-                  value={formData.pacienteNombre}
-                  onChange={handleChange}
+                  {...register('pacienteNombre')}
                   className="w-full text-xs p-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-slate-800"
                 />
               </div>
@@ -330,10 +326,8 @@ export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSa
               </div>
               <input
                 type="text"
-                name="codigoEstudio"
                 placeholder="Ej: EGO, BH, GLU, QS6"
-                value={formData.codigoEstudio}
-                onChange={handleChange}
+                {...register('codigoEstudio')}
                 className="w-full uppercase font-mono font-bold text-xs p-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
               />
               <span className="text-[10px] text-slate-500 font-medium block mt-1">
@@ -350,10 +344,8 @@ export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSa
               </label>
               <input
                 type="text"
-                name="nombreAnalisis"
                 placeholder="Ej: Examen General de Orina (EGO)"
-                value={formData.nombreAnalisis}
-                onChange={handleChange}
+                {...register('nombreAnalisis')}
                 className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-slate-800"
               />
               <span className="text-[10px] text-slate-500 font-medium block mt-1">
@@ -371,9 +363,7 @@ export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSa
                 Área de Laboratorio:
               </label>
               <select
-                name="area"
-                value={formData.area}
-                onChange={handleChange}
+                {...register('area')}
                 className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium cursor-pointer"
               >
                 {AREAS_LABORATORIO.map(area => (
@@ -387,9 +377,7 @@ export default function LaboratorioModal({ isOpen, onClose, estudio = null, onSa
                 Tipo de Muestra Biológica:
               </label>
               <select
-                name="tipoMuestra"
-                value={formData.tipoMuestra}
-                onChange={handleChange}
+                {...register('tipoMuestra')}
                 className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium cursor-pointer"
               >
                 {TIPOS_MUESTRA.map(tm => (

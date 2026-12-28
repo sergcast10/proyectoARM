@@ -5,6 +5,7 @@ const Resultado = require('../models/resultado');
 const firmaSat = require('../utils/firmaSat');
 const QRCode = require('qrcode');
 const mongoose = require('mongoose');
+const logAction = require('../utils/logAction');
 
 // --- Crear un nuevo reporte ---
 exports.crearReporte = async (req, res) => {
@@ -20,6 +21,12 @@ exports.crearReporte = async (req, res) => {
     });
 
     await nuevoReporte.save();
+
+    await logAction({
+      action: `Creó reporte de laboratorio ${nuevoReporte._id}`,
+      req,
+      io: req.app.get('io')
+    });
 
     res.status(201).json({
       status: 'success',
@@ -182,6 +189,12 @@ exports.actualizarReporte = async (req, res) => {
       return res.status(404).json({ status: 'fail', message: 'Reporte no encontrado' });
     }
 
+    await logAction({
+      action: `Actualizó reporte de laboratorio ${reporteActualizado._id}`,
+      req,
+      io: req.app.get('io')
+    });
+
     res.status(200).json({ status: 'success', data: reporteActualizado });
   } catch (error) {
     res.status(500).json({ status: 'error', message: error.message });
@@ -238,6 +251,12 @@ exports.firmarReporte = async (req, res) => {
     reporte.estado = 'completado'; // Firmado = Completado final
 
     await reporte.save();
+
+    await logAction({
+      action: `Firmó electrónicamente reporte de laboratorio ${reporte._id} (certificado ${noCertificado})`,
+      req,
+      io: req.app.get('io')
+    });
 
     res.status(200).json({
       status: 'success',

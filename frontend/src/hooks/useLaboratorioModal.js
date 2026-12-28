@@ -1,5 +1,8 @@
 // hooks/useLaboratorioModal.js
 import { useState, useEffect, useMemo } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { actualizarEstudio, crearEstudio } from '@/api/laboratorio';
 import { listaOrdenes } from '@/api/ordenes';
 import { listaClientes } from '@/api/clientes';
@@ -7,23 +10,72 @@ import { listaPacientes } from '@/api/paciente';
 import { toast } from 'react-toastify';
 import { PLANTILLAS_MAESTRAS, buscarPlantillaInteligente } from '@/utils/plantillasLaboratorio';
 
+const parametroSchema = z.object({
+  nombre: z.string().optional().default(''),
+  unidad: z.string().optional().default(''),
+  valorReferenciaMin: z.union([z.string(), z.number(), z.null()]).optional().default(''),
+  valorReferenciaMax: z.union([z.string(), z.number(), z.null()]).optional().default(''),
+  valorReferenciaTexto: z.string().optional().default('')
+});
+
+const laboratorioSchema = z.object({
+  codigoEstudio: z.string().trim().min(1, 'El código LIS es obligatorio (ej. BH, GLU)'),
+  nombreAnalisis: z.string().trim().min(1, 'El nombre del análisis es obligatorio'),
+  area: z.string().default('Química Clínica'),
+  tipoMuestra: z.string().default('Sangre Total (EDTA)'),
+  descripcion: z.string().optional().default(''),
+  pacienteNombre: z.string().trim().min(1, 'Debes asignar o seleccionar un paciente para este análisis'),
+  pacienteTelefono: z.string().optional().default(''),
+  pacienteId: z.string().nullable().optional().default(null),
+  ordenId: z.string().nullable().optional().default(null),
+  folioOrden: z.string().optional().default(''),
+  servicioOrigen: z.string().optional().default(''),
+  parametros: z.array(parametroSchema).default([])
+});
+
+const getInitialLaboratorioValues = () => ({
+  codigoEstudio: '',
+  nombreAnalisis: '',
+  area: 'Química Clínica',
+  tipoMuestra: 'Sangre Total (EDTA)',
+  descripcion: '',
+  pacienteNombre: '',
+  pacienteTelefono: '',
+  pacienteId: null,
+  ordenId: null,
+  folioOrden: '',
+  servicioOrigen: '',
+  parametros: [
+    { nombre: '', unidad: '', valorReferenciaMin: '', valorReferenciaMax: '', valorReferenciaTexto: '' }
+  ]
+});
+
 export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAndDispatch = null }) {
-  const [formData, setFormData] = useState({
-    codigoEstudio: '',
-    nombreAnalisis: '',
-    area: 'Química Clínica',
-    tipoMuestra: 'Sangre Total (EDTA)',
-    descripcion: '',
-    pacienteNombre: '',
-    pacienteTelefono: '',
-    pacienteId: null,
-    ordenId: null,
-    folioOrden: '',
-    servicioOrigen: '',
-    parametros: [
-      { nombre: '', unidad: '', valorReferenciaMin: '', valorReferenciaMax: '', valorReferenciaTexto: '' }
-    ]
+  const {
+    register,
+    handleSubmit: rhfHandleSubmit,
+    setValue,
+    getValues,
+    watch,
+    reset,
+    clearErrors,
+    formState: { errors, isSubmitting: loading }
+  } = useForm({
+    resolver: zodResolver(laboratorioSchema),
+    defaultValues: getInitialLaboratorioValues()
   });
+
+  const watchedData = watch();
+  const formData = {
+    ...watchedData,
+    parametros: Array.isArray(watchedData.parametros) ? watchedData.parametros : []
+  };
+
+  const errores = {
+    pacienteNombre: errors.pacienteNombre?.message,
+    codigoEstudio: errors.codigoEstudio?.message,
+    nombreAnalisis: errors.nombreAnalisis?.message
+  };
 
   const [ordenes, setOrdenes] = useState([]);
   const [ordenSeleccionadaId, setOrdenSeleccionadaId] = useState('');
@@ -36,9 +88,7 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
   const [clienteSeleccionadoId, setClienteSeleccionadoId] = useState('');
   const [cargandoDatos, setCargandoDatos] = useState(false);
 
-  const [loading, setLoading] = useState(false);
   const [cargandoOrdenes, setCargandoOrdenes] = useState(false);
-  const [errores, setErrores] = useState({});
   const [modoEdicionAvanzada, setModoEdicionAvanzada] = useState(false);
 
   // Cargar órdenes creadas, clientes y pacientes del sistema
@@ -75,7 +125,7 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
   // Inicializar o restablecer formulario cuando cambia el estudio o se abre el modal
   useEffect(() => {
     if (estudio) {
-      setFormData({
+      reset({
         codigoEstudio: estudio.codigoEstudio || '',
         nombreAnalisis: estudio.nombreAnalisis || '',
         area: estudio.area || 'Química Clínica',
@@ -83,37 +133,22 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
         descripcion: estudio.descripcion || '',
         pacienteNombre: estudio.pacienteNombre || '',
         pacienteTelefono: estudio.pacienteTelefono || '',
-        pacienteId: estudio.pacienteId || null,
-        ordenId: estudio.ordenId || null,
+        pacienteId: estudio.pacienteId ? String(estudio.pacienteId) : null,
+        ordenId: estudio.ordenId ? String(estudio.ordenId) : null,
         folioOrden: estudio.folioOrden || '',
         servicioOrigen: estudio.servicioOrigen || '',
         parametros: Array.isArray(estudio.parametros) ? estudio.parametros : []
       });
       setOrdenSeleccionadaId(estudio.ordenId || '');
     } else {
-      setFormData({
-        codigoEstudio: '',
-        nombreAnalisis: '',
-        area: 'Química Clínica',
-        tipoMuestra: 'Sangre Total (EDTA)',
-        descripcion: '',
-        pacienteNombre: '',
-        pacienteTelefono: '',
-        pacienteId: null,
-        ordenId: null,
-        folioOrden: '',
-        servicioOrigen: '',
-        parametros: [
-          { nombre: '', unidad: '', valorReferenciaMin: '', valorReferenciaMax: '', valorReferenciaTexto: '' }
-        ]
-      });
+      reset(getInitialLaboratorioValues());
       setOrdenSeleccionadaId('');
       setEstudiosDeLaOrden([]);
       setEstudioActivoIndex(0);
       setModoEdicionAvanzada(false);
     }
-    setErrores({});
-  }, [estudio, isOpen]);
+    clearErrors();
+  }, [estudio, isOpen, reset, clearErrors]);
 
   // Filtrar pacientes según la empresa/cliente seleccionada
   const pacientesFiltrados = useMemo(() => {
@@ -129,17 +164,14 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
     const nuevoClienteId = e.target.value;
     setClienteSeleccionadoId(nuevoClienteId);
 
-    // Si el paciente actual ya no está en los pacientes filtrados de la nueva empresa, limpiamos la selección
-    if (nuevoClienteId && formData.pacienteId) {
-      const pacActual = pacientes.find(p => String(p._id) === String(formData.pacienteId));
+    const currentPacienteId = getValues('pacienteId');
+    if (nuevoClienteId && currentPacienteId) {
+      const pacActual = pacientes.find(p => String(p._id) === String(currentPacienteId));
       const cId = pacActual?.cliente?.id || pacActual?.cliente?._id || pacActual?.cliente;
       if (cId && String(cId) !== String(nuevoClienteId)) {
-        setFormData(prev => ({
-          ...prev,
-          pacienteId: null,
-          pacienteNombre: '',
-          pacienteTelefono: ''
-        }));
+        setValue('pacienteId', null);
+        setValue('pacienteNombre', '');
+        setValue('pacienteTelefono', '');
       }
     }
   };
@@ -148,12 +180,9 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
   const handleSeleccionarPaciente = (e) => {
     const pacId = e.target.value;
     if (!pacId) {
-      setFormData(prev => ({
-        ...prev,
-        pacienteId: null,
-        pacienteNombre: '',
-        pacienteTelefono: ''
-      }));
+      setValue('pacienteId', null);
+      setValue('pacienteNombre', '');
+      setValue('pacienteTelefono', '');
       return;
     }
 
@@ -163,25 +192,13 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
     const nombreCompleto = [pac.nombre, pac.apellidoPaterno, pac.apellidoMaterno].filter(Boolean).join(' ') || pac.nombre;
     const tel = pac.telefono || pac.celular || '';
 
-    setFormData(prev => ({
-      ...prev,
-      pacienteId: pac._id,
-      pacienteNombre: nombreCompleto,
-      pacienteTelefono: tel
-    }));
+    setValue('pacienteId', String(pac._id));
+    setValue('pacienteNombre', nombreCompleto, { shouldValidate: true });
+    setValue('pacienteTelefono', tel);
 
-    // Si el paciente tiene cliente corporativo y no había empresa seleccionada, la ajustamos automáticamente
     const cId = pac.cliente?.id || pac.cliente?._id || pac.cliente;
     if (cId && !clienteSeleccionadoId) {
       setClienteSeleccionadoId(String(cId));
-    }
-
-    if (errores.pacienteNombre) {
-      setErrores(prev => {
-        const next = { ...prev };
-        delete next.pacienteNombre;
-        return next;
-      });
     }
   };
 
@@ -191,17 +208,14 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
     setOrdenSeleccionadaId(selectedId);
 
     if (!selectedId) {
-      setFormData(prev => ({
-        ...prev,
-        ordenId: null,
-        folioOrden: '',
-        pacienteNombre: '',
-        pacienteTelefono: '',
-        pacienteId: null,
-        codigoEstudio: '',
-        nombreAnalisis: '',
-        parametros: []
-      }));
+      setValue('ordenId', null);
+      setValue('folioOrden', '');
+      setValue('pacienteNombre', '');
+      setValue('pacienteTelefono', '');
+      setValue('pacienteId', null);
+      setValue('codigoEstudio', '');
+      setValue('nombreAnalisis', '');
+      setValue('parametros', []);
       setEstudiosDeLaOrden([]);
       return;
     }
@@ -270,21 +284,19 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
       ? plantilla.parametros.map(p => ({ ...p }))
       : [{ nombre: 'Resultado', unidad: 'mg/dL', valorReferenciaMin: '', valorReferenciaMax: '', valorReferenciaTexto: 'Normal' }];
 
-    setFormData(prev => ({
-      ...prev,
-      ordenId: ordId || prev.ordenId,
-      folioOrden: folio || prev.folioOrden,
-      pacienteNombre: nomPac ?? prev.pacienteNombre,
-      pacienteTelefono: telPac ?? prev.pacienteTelefono,
-      pacienteId: pacId ?? prev.pacienteId,
-      codigoEstudio: codigoFinal,
-      nombreAnalisis: nombreFinal,
-      area: areaFinal,
-      tipoMuestra: muestraFinal,
-      descripcion: descripcionFinal,
-      servicioOrigen: nombre,
-      parametros: parametrosFinales
-    }));
+    const current = getValues();
+    setValue('ordenId', ordId ? String(ordId) : current.ordenId);
+    setValue('folioOrden', folio || current.folioOrden);
+    setValue('pacienteNombre', nomPac ?? current.pacienteNombre, { shouldValidate: true });
+    setValue('pacienteTelefono', telPac ?? current.pacienteTelefono);
+    setValue('pacienteId', pacId ? String(pacId) : current.pacienteId);
+    setValue('codigoEstudio', codigoFinal, { shouldValidate: true });
+    setValue('nombreAnalisis', nombreFinal, { shouldValidate: true });
+    setValue('area', areaFinal);
+    setValue('tipoMuestra', muestraFinal);
+    setValue('descripcion', descripcionFinal);
+    setValue('servicioOrigen', nombre);
+    setValue('parametros', parametrosFinales);
 
     toast.info(`🔬 Plantilla «${nombreFinal}» cargada con ${parametrosFinales.length} analitos para ${nomPac}`);
   };
@@ -294,7 +306,8 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
     setEstudioActivoIndex(index);
     const item = estudiosDeLaOrden[index];
     if (item) {
-      aplicarEstudioDeLaOrden(item, formData.pacienteNombre, formData.pacienteTelefono, formData.pacienteId, formData.ordenId, formData.folioOrden);
+      const current = getValues();
+      aplicarEstudioDeLaOrden(item, current.pacienteNombre, current.pacienteTelefono, current.pacienteId, current.ordenId, current.folioOrden);
     }
   };
 
@@ -304,143 +317,108 @@ export function useLaboratorioModal({ isOpen, onClose, estudio = null, onSaveAnd
     const plantilla = PLANTILLAS_MAESTRAS[codigoPlantilla];
     if (!plantilla) return;
 
-    setFormData(prev => ({
-      ...prev,
-      codigoEstudio: plantilla.codigo,
-      nombreAnalisis: plantilla.nombre,
-      area: plantilla.area,
-      tipoMuestra: plantilla.tipoMuestra,
-      descripcion: plantilla.descripcion || prev.descripcion,
-      parametros: plantilla.parametros.map(p => ({ ...p }))
-    }));
-
-    setErrores(prev => {
-      const next = { ...prev };
-      delete next.codigoEstudio;
-      delete next.nombreAnalisis;
-      delete next.parametros;
-      return next;
-    });
+    const currentDesc = getValues('descripcion');
+    setValue('codigoEstudio', plantilla.codigo, { shouldValidate: true });
+    setValue('nombreAnalisis', plantilla.nombre, { shouldValidate: true });
+    setValue('area', plantilla.area);
+    setValue('tipoMuestra', plantilla.tipoMuestra);
+    setValue('descripcion', plantilla.descripcion || currentDesc);
+    setValue('parametros', plantilla.parametros.map(p => ({ ...p })));
+    clearErrors(['codigoEstudio', 'nombreAnalisis', 'parametros']);
 
     toast.info(`⚡ Plantilla «${plantilla.nombre}» cargada (${plantilla.parametros.length} analitos clínicos)`);
   };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    if (errores[name]) {
-      setErrores(prev => {
-        const next = { ...prev };
-        delete next[name];
-        return next;
-      });
-    }
+    setValue(name, value, { shouldValidate: true });
   };
 
   // Manejo de Parámetros / Analitos
   const handleAgregarParametro = () => {
-    setFormData(prev => ({
-      ...prev,
-      parametros: [
-        ...prev.parametros,
-        { nombre: '', unidad: '', valorReferenciaMin: '', valorReferenciaMax: '', valorReferenciaTexto: '' }
-      ]
-    }));
+    const currentParams = getValues('parametros') || [];
+    setValue('parametros', [
+      ...currentParams,
+      { nombre: '', unidad: '', valorReferenciaMin: '', valorReferenciaMax: '', valorReferenciaTexto: '' }
+    ]);
   };
 
   const handleEliminarParametro = (index) => {
-    setFormData(prev => ({
-      ...prev,
-      parametros: prev.parametros.filter((_, i) => i !== index)
-    }));
+    const currentParams = getValues('parametros') || [];
+    setValue('parametros', currentParams.filter((_, i) => i !== index));
   };
 
   const handleParametroChange = (index, field, value) => {
-    setFormData(prev => {
-      const nuevosParams = [...prev.parametros];
-      nuevosParams[index] = {
-        ...nuevosParams[index],
-        [field]: value
-      };
-      return { ...prev, parametros: nuevosParams };
-    });
-  };
-
-  const validate = () => {
-    const newErrs = {};
-    if (!formData.pacienteNombre || !String(formData.pacienteNombre).trim()) {
-      newErrs.pacienteNombre = 'Debes asignar o seleccionar un paciente para este análisis';
-    }
-    if (!formData.codigoEstudio || !String(formData.codigoEstudio).trim()) {
-      newErrs.codigoEstudio = 'El código LIS es obligatorio (ej. BH, GLU)';
-    }
-    if (!formData.nombreAnalisis || !String(formData.nombreAnalisis).trim()) {
-      newErrs.nombreAnalisis = 'El nombre del análisis es obligatorio';
-    }
-    setErrores(newErrs);
-    if (Object.keys(newErrs).length > 0) {
-      if (newErrs.pacienteNombre) toast.warning(newErrs.pacienteNombre);
-    }
-    return Object.keys(newErrs).length === 0;
-  };
-
-  const handleSubmit = async (e, shouldDispatch = false) => {
-    if (e) e.preventDefault();
-    if (!validate()) return;
-
-    // Limpiar parámetros vacíos
-    const parametrosLimpios = formData.parametros
-      .filter(p => p.nombre && p.nombre.trim())
-      .map(p => ({
-        nombre: p.nombre.trim(),
-        unidad: p.unidad ? p.unidad.trim() : '',
-        valorReferenciaMin: p.valorReferenciaMin !== '' && !isNaN(Number(p.valorReferenciaMin)) ? Number(p.valorReferenciaMin) : null,
-        valorReferenciaMax: p.valorReferenciaMax !== '' && !isNaN(Number(p.valorReferenciaMax)) ? Number(p.valorReferenciaMax) : null,
-        valorReferenciaTexto: p.valorReferenciaTexto ? p.valorReferenciaTexto.trim() : ''
-      }));
-
-    const payload = {
-      ...formData,
-      codigoEstudio: formData.codigoEstudio.toUpperCase().trim(),
-      nombreAnalisis: formData.nombreAnalisis.trim(),
-      pacienteNombre: formData.pacienteNombre.trim(),
-      pacienteTelefono: formData.pacienteTelefono.trim(),
-      servicioOrigen: formData.servicioOrigen.trim(),
-      ordenId: formData.ordenId || null,
-      folioOrden: formData.folioOrden || '',
-      parametros: parametrosLimpios
+    const currentParams = [...(getValues('parametros') || [])];
+    currentParams[index] = {
+      ...currentParams[index],
+      [field]: value
     };
+    setValue('parametros', currentParams);
+  };
 
-    setLoading(true);
-    try {
-      let resultadoGuardado = null;
-      if (estudio && estudio._id) {
-        const res = await actualizarEstudio(estudio._id, payload);
-        resultadoGuardado = res?.data || payload;
-        toast.success('Ficha técnica de análisis actualizada con éxito');
-      } else {
-        const res = await crearEstudio(payload);
-        resultadoGuardado = res?.data || payload;
-        toast.success('Ficha técnica de análisis creada y vinculada a la orden');
+  const handleSubmit = (e, shouldDispatch = false) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+
+    return rhfHandleSubmit(
+      async (validData) => {
+        const parametrosLimpios = (validData.parametros || [])
+          .filter(p => p.nombre && p.nombre.trim())
+          .map(p => ({
+            nombre: p.nombre.trim(),
+            unidad: p.unidad ? p.unidad.trim() : '',
+            valorReferenciaMin: p.valorReferenciaMin !== '' && p.valorReferenciaMin !== null && !isNaN(Number(p.valorReferenciaMin)) ? Number(p.valorReferenciaMin) : null,
+            valorReferenciaMax: p.valorReferenciaMax !== '' && p.valorReferenciaMax !== null && !isNaN(Number(p.valorReferenciaMax)) ? Number(p.valorReferenciaMax) : null,
+            valorReferenciaTexto: p.valorReferenciaTexto ? p.valorReferenciaTexto.trim() : ''
+          }));
+
+        const payload = {
+          ...validData,
+          codigoEstudio: validData.codigoEstudio.toUpperCase().trim(),
+          nombreAnalisis: validData.nombreAnalisis.trim(),
+          pacienteNombre: validData.pacienteNombre.trim(),
+          pacienteTelefono: (validData.pacienteTelefono || '').trim(),
+          servicioOrigen: (validData.servicioOrigen || '').trim(),
+          ordenId: validData.ordenId || null,
+          folioOrden: validData.folioOrden || '',
+          parametros: parametrosLimpios
+        };
+
+        try {
+          let resultadoGuardado = null;
+          if (estudio && estudio._id) {
+            const res = await actualizarEstudio(estudio._id, payload);
+            resultadoGuardado = res?.data || payload;
+            toast.success('Ficha técnica de análisis actualizada con éxito');
+          } else {
+            const res = await crearEstudio(payload);
+            resultadoGuardado = res?.data || payload;
+            toast.success('Ficha técnica de análisis creada y vinculada a la orden');
+          }
+
+          onClose();
+
+          if (shouldDispatch && typeof onSaveAndDispatch === 'function') {
+            onSaveAndDispatch({
+              ...payload,
+              _id: resultadoGuardado?._id || estudio?._id
+            });
+          }
+        } catch (error) {
+          console.error('Error al guardar estudio:', error);
+          toast.error(error.response?.data?.error || 'Error al guardar la ficha técnica del análisis');
+        }
+      },
+      (fieldErrors) => {
+        if (fieldErrors.pacienteNombre?.message) {
+          toast.warning(fieldErrors.pacienteNombre.message);
+        }
       }
-
-      onClose();
-
-      if (shouldDispatch && typeof onSaveAndDispatch === 'function') {
-        onSaveAndDispatch({
-          ...payload,
-          _id: resultadoGuardado?._id || estudio?._id
-        });
-      }
-    } catch (error) {
-      console.error('Error al guardar estudio:', error);
-      toast.error(error.response?.data?.error || 'Error al guardar la ficha técnica del análisis');
-    } finally {
-      setLoading(false);
-    }
+    )();
   };
 
   return {
+    register,
     formData,
     errores,
     ordenes,

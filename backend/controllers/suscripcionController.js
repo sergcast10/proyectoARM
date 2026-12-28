@@ -2,6 +2,7 @@ const suscripcionService = require('../services/suscripcionService');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
 const { simularPagoSchema, cambiarPlanSchema } = require('../validators/suscripcionValidator');
+const logAction = require('../utils/logAction');
 
 /**
  * Controlador HTTP de Membresías y Suscripciones SaaS
@@ -47,6 +48,13 @@ class SuscripcionController {
       io
     });
 
+    await logAction({
+      tenantId,
+      action: `Membresía renovada (${req.body.meses || 1} mes(es), plan: ${req.body.plan || 'actual'})`,
+      req,
+      io
+    });
+
     res.json({
       success: true,
       message: `Membresía renovada por ${req.body.meses || 1} mes(es) con éxito.`,
@@ -69,6 +77,13 @@ class SuscripcionController {
       ciclo: req.body.ciclo
     });
 
+    await logAction({
+      tenantId,
+      action: `Plan de suscripción actualizado a ${req.body.plan.toUpperCase()}`,
+      req,
+      io: req.app.get('io')
+    });
+
     res.json({
       success: true,
       message: `Plan actualizado a ${req.body.plan.toUpperCase()} correctamente`,
@@ -86,6 +101,13 @@ class SuscripcionController {
     const resultado = await suscripcionService.simularEstadoPrueba({
       tenantId,
       estado: req.body.estado,
+      io
+    });
+
+    await logAction({
+      tenantId,
+      action: `Estado de suscripción simulado: ${req.body.estado}`,
+      req,
       io
     });
 

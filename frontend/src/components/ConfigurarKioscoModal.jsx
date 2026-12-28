@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import Swal from 'sweetalert2';
 import {
   PlusIcon,
@@ -10,7 +13,6 @@ import {
   SparklesIcon,
   EyeIcon,
   EyeSlashIcon,
-  TagIcon,
   ComputerDesktopIcon
 } from '@heroicons/react/24/outline';
 import { UI } from '@/components/ui/UI';
@@ -24,24 +26,50 @@ import {
   getIconComponent
 } from '@/utils/kioscoConfig';
 
+const kioscoModuloSchema = z.object({
+  titulo: z.string().trim().min(1, 'El título del módulo es obligatorio'),
+  subtitulo: z.string().optional().default(''),
+  servicio: z.string().optional().default(''),
+  prioridad: z.enum(['normal', 'preferencial', 'alta']),
+  consultorio: z.string().trim().min(1, 'El consultorio o lugar físico es obligatorio'),
+  iconoNombre: z.string().min(1),
+  gradient: z.string().min(1),
+  badge: z.string().optional().default(''),
+  activo: z.boolean().default(true)
+});
+
+const extractSelectVal = (val) =>
+  typeof val === 'object' && val !== null ? (val.target?.value ?? val.value ?? val.id ?? val) : val;
+
 export default function ConfigurarKioscoModal({ isOpen, onClose }) {
   const styles = UIClasses.configurarKioscoModal;
   const [servicios, setServicios] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
 
-  // Formulario de edición / nuevo módulo
-  const [form, setForm] = useState({
-    titulo: '',
-    subtitulo: '',
-    servicio: '',
-    prioridad: 'normal',
-    consultorio: 'Consultorio 1',
-    iconoNombre: 'CameraIcon',
-    gradient: 'from-purple-600 to-indigo-800',
-    badge: '',
-    activo: true
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    reset,
+    formState: { errors }
+  } = useForm({
+    resolver: zodResolver(kioscoModuloSchema),
+    defaultValues: {
+      titulo: '',
+      subtitulo: '',
+      servicio: '',
+      prioridad: 'normal',
+      consultorio: 'Consultorio 1',
+      iconoNombre: 'CameraIcon',
+      gradient: 'from-purple-600 to-indigo-800',
+      badge: '',
+      activo: true
+    }
   });
+
+  const form = watch();
 
   useEffect(() => {
     if (isOpen) {
@@ -53,7 +81,7 @@ export default function ConfigurarKioscoModal({ isOpen, onClose }) {
 
   const handleOpenNewForm = () => {
     setEditingId(null);
-    setForm({
+    reset({
       titulo: 'Rayos X e Imagen',
       subtitulo: 'Radiografías, ultrasonidos y tomografías diagnósticas',
       servicio: 'Rayos X',
@@ -69,7 +97,7 @@ export default function ConfigurarKioscoModal({ isOpen, onClose }) {
 
   const handleOpenEditForm = (item) => {
     setEditingId(item.id);
-    setForm({
+    reset({
       titulo: item.titulo || '',
       subtitulo: item.subtitulo || '',
       servicio: item.servicio || item.titulo || '',
@@ -83,20 +111,15 @@ export default function ConfigurarKioscoModal({ isOpen, onClose }) {
     setIsFormOpen(true);
   };
 
-  const handleSaveForm = (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    if (!form.titulo.trim()) {
-      return Swal.fire('Error', 'El título del módulo es obligatorio', 'warning');
-    }
-
+  const onSaveForm = (data) => {
     let updated = [];
     if (editingId) {
-      updated = servicios.map(s => s.id === editingId ? { ...s, ...form } : s);
+      updated = servicios.map(s => s.id === editingId ? { ...s, ...data } : s);
     } else {
-      const newId = form.titulo.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Date.now().toString().slice(-4);
+      const newId = data.titulo.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Date.now().toString().slice(-4);
       const newServicio = {
         id: newId,
-        ...form
+        ...data
       };
       updated = [...servicios, newServicio];
     }
@@ -223,7 +246,7 @@ export default function ConfigurarKioscoModal({ isOpen, onClose }) {
               animation="slide"
               className={styles.formContainer}
             >
-              <form onSubmit={handleSaveForm} className="space-y-6">
+              <form onSubmit={handleSubmit(onSaveForm)} noValidate className="space-y-6">
                 <UI.Flex justify="between" items="center" className="border-b border-indigo-100 pb-3">
                   <UI.Flex items="center" gap={2}>
                     <SparklesIcon className="w-5 h-5 text-indigo-600" />
@@ -244,45 +267,42 @@ export default function ConfigurarKioscoModal({ isOpen, onClose }) {
                   <UI.Input
                     label="Título del Módulo"
                     placeholder="Ej. Rayos X e Imagenología"
-                    value={form.titulo}
-                    onChange={(e) => setForm({ ...form, titulo: e.target.value })}
                     required
+                    error={errors.titulo?.message}
+                    {...register('titulo')}
                   />
 
                   <UI.Input
                     label="Subtítulo / Descripción"
                     placeholder="Ej. Radiografías, ultrasonidos y tomografías"
-                    value={form.subtitulo}
-                    onChange={(e) => setForm({ ...form, subtitulo: e.target.value })}
+                    {...register('subtitulo')}
                   />
 
                   <UI.Input
                     label="Nombre del Servicio / Destino"
                     placeholder="Ej. Rayos X (Para pantalla TV y cola)"
-                    value={form.servicio}
-                    onChange={(e) => setForm({ ...form, servicio: e.target.value })}
+                    {...register('servicio')}
                   />
 
                   <UI.Input
                     label="Consultorio / Lugar Físico de Atención"
                     placeholder="Ej. Consultorio 5, Módulo A, Urgencias"
-                    value={form.consultorio}
-                    onChange={(e) => setForm({ ...form, consultorio: e.target.value })}
                     required
+                    error={errors.consultorio?.message}
+                    {...register('consultorio')}
                   />
 
                   <UI.Input
                     label="Etiqueta / Badge"
                     placeholder="Ej. Gabinete de Imagen"
-                    value={form.badge}
-                    onChange={(e) => setForm({ ...form, badge: e.target.value })}
+                    {...register('badge')}
                   />
 
                   {/* Selector de Prioridad con UI.Select */}
                   <UI.Select
                     label="Nivel de Prioridad"
                     value={form.prioridad}
-                    onChange={(val) => setForm({ ...form, prioridad: val })}
+                    onChange={(val) => setValue('prioridad', extractSelectVal(val), { shouldValidate: true })}
                     options={[
                       { value: 'normal', label: '🟢 Normal (Fila estándar)' },
                       { value: 'preferencial', label: '🟡 Preferencial (Adultos mayores / Embarazo)' },
@@ -294,7 +314,7 @@ export default function ConfigurarKioscoModal({ isOpen, onClose }) {
                   <UI.Select
                     label="Ícono Ilustrativo"
                     value={form.iconoNombre}
-                    onChange={(val) => setForm({ ...form, iconoNombre: val })}
+                    onChange={(val) => setValue('iconoNombre', extractSelectVal(val), { shouldValidate: true })}
                     options={Object.entries(ICONS_MAP).map(([key, item]) => ({
                       value: key,
                       label: item.label
@@ -311,7 +331,7 @@ export default function ConfigurarKioscoModal({ isOpen, onClose }) {
                           <button
                             key={grad.id}
                             type="button"
-                            onClick={() => setForm({ ...form, gradient: grad.value })}
+                            onClick={() => setValue('gradient', grad.value, { shouldValidate: true })}
                             className={`${styles.colorButtonBase} ${isSelected ? styles.colorButtonActive : styles.colorButtonInactive}`}
                           >
                             <div className={`w-5 h-5 rounded-lg bg-gradient-to-br ${grad.value} shadow-sm shrink-0`} />

@@ -1,12 +1,25 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import Swal from 'sweetalert2';
 import { listaClientes } from "@/api/clientes";
 import { listarMedicos } from '@/api/medicos';
 import { listaPacientes } from '@/api/paciente';
 import { listarPacientesPorCliente, crearCotizacion, actualizarCotizacion } from "@/api/cotizaciones";
 import { filtrarServiciosOrdenados } from '@/api/ordenes';
-import { obtenerConfiguracion } from '@/api/configuracion';
+
+const cotizacionFormSchema = z.object({
+  fecha: z.string().min(1, 'La fecha de cotización es obligatoria'),
+  cliente: z.string().optional().nullable().default(''),
+  medico: z.string().optional().nullable().default(''),
+  servicio: z.string().optional().nullable().default(''),
+  cantidad: z.union([z.number(), z.string()]).optional().default(1),
+  observaciones: z.string().optional().nullable().default(''),
+  modoCaptura: z.enum(['cantidad', 'paciente']).default('cantidad'),
+  paciente: z.array(z.string()).optional().default([]),
+  ivaPorcentaje: z.union([z.number(), z.string()]).default(16)
+});
 
 export function useCotizacionModal({ isOpen, onClose, cotizacion = null }) {
   const {
@@ -17,7 +30,8 @@ export function useCotizacionModal({ isOpen, onClose, cotizacion = null }) {
     reset,
     formState: { errors }
   } = useForm({
-    defaultValues: cotizacion || {
+    resolver: zodResolver(cotizacionFormSchema),
+    defaultValues: {
       fecha: new Date().toISOString().split('T')[0],
       cliente: '',
       medico: '',
@@ -35,7 +49,6 @@ export function useCotizacionModal({ isOpen, onClose, cotizacion = null }) {
   const [pacientesCliente, setPacientesCliente] = useState([]);
   const [medicos, setMedicos] = useState([]);
   const [servicios, setServicios] = useState([]);
-  const [configuracion, setConfiguracion] = useState(null);
   const [filtrarPorIva, setFiltrarPorIva] = useState(false);
 
   // Table states
@@ -66,10 +79,14 @@ export function useCotizacionModal({ isOpen, onClose, cotizacion = null }) {
       const medicoIdResolve = medicos.find(m => m.nombre === cotizacion.medico)?._id;
       
       reset({
-        ...cotizacion,
+        fecha: cotizacion.fechaCotizacion ? new Date(cotizacion.fechaCotizacion).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
         cliente: clientIdResolve ? String(clientIdResolve) : (cotizacion.cliente || ''),
         medico: medicoIdResolve ? String(medicoIdResolve) : (cotizacion.medico || ''),
-        fecha: cotizacion.fechaCotizacion ? new Date(cotizacion.fechaCotizacion).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+        servicio: '',
+        cantidad: 1,
+        observaciones: cotizacion.observaciones || '',
+        modoCaptura: cotizacion.modoCaptura === 'paciente' ? 'paciente' : 'cantidad',
+        paciente: [],
         ivaPorcentaje: cotizacion.ivaPorcentaje !== undefined ? Number(cotizacion.ivaPorcentaje) : 16
       });
 
@@ -209,20 +226,6 @@ export function useCotizacionModal({ isOpen, onClose, cotizacion = null }) {
 
     return () => controller.abort();
   }, [clienteId, modoCapturaActual, setValue, isOpen]);
-
-  // Cargar configuración al abrir
-  useEffect(() => {
-    if (isOpen) {
-      (async () => {
-        try {
-          const res = await obtenerConfiguracion();
-          setConfiguracion(res.data);
-        } catch (error) {
-          console.error('Error cargando configuración:', error);
-        }
-      })();
-    }
-  }, [isOpen]);
 
   // Cargar servicios filtrados por médico y opcionalmente por cliente
   useEffect(() => {

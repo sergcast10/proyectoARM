@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { toast } from 'react-toastify';
 import { 
   KeyIcon, 
@@ -12,41 +14,49 @@ import { UI } from '@/components/ui/UI';
 import { UIClasses } from '@/styles/UIClasses';
 import { vincularEFirmaMedico } from '@/api/medicos';
 
+const eFirmaSchema = z.object({
+  fileCer: z.any().refine((file) => file instanceof File, 'Debe seleccionar el certificado público (.cer)'),
+  fileKey: z.any().refine((file) => file instanceof File, 'Debe seleccionar la clave privada (.key)'),
+  password: z.string().min(1, 'Ingrese la contraseña de su clave privada del SAT')
+});
+
 export default function EFirmaModal({ isOpen, onClose, medicoId, medicoNombre, estadoEFirma, onVinculadoSuccess }) {
-  const [fileCer, setFileCer] = useState(null);
-  const [fileKey, setFileKey] = useState(null);
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    reset,
+    formState: { errors, isSubmitting }
+  } = useForm({
+    resolver: zodResolver(eFirmaSchema),
+    defaultValues: {
+      fileCer: null,
+      fileKey: null,
+      password: ''
+    }
+  });
+
+  const fileCer = watch('fileCer');
+  const fileKey = watch('fileKey');
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!fileCer || !fileKey) {
-      toast.error('Debe seleccionar ambos archivos (.cer y .key) de su e.firma');
-      return;
-    }
-    if (!password) {
-      toast.error('Ingrese la contraseña de su clave privada del SAT');
-      return;
-    }
-
-    setLoading(true);
+  const onSubmit = async (data) => {
     try {
       const formData = new FormData();
-      formData.append('cer', fileCer);
-      formData.append('key', fileKey);
-      formData.append('password', password);
+      formData.append('cer', data.fileCer);
+      formData.append('key', data.fileKey);
+      formData.append('password', data.password);
 
       const res = await vincularEFirmaMedico(medicoId, formData);
       toast.success('🔒 e.firma del SAT vinculada y validada correctamente');
       if (onVinculadoSuccess) onVinculadoSuccess(res.data.data);
+      reset();
       onClose();
     } catch (error) {
       const errorMsg = error.response?.data?.message || error.response?.data?.error || 'Error al validar la e.firma del SAT';
       toast.error(errorMsg);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -100,7 +110,7 @@ export default function EFirmaModal({ isOpen, onClose, medicoId, medicoNombre, e
         </div>
 
         {/* Formulario de Carga .cer y .key */}
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Campo Certificado .cer */}
             <div className={UIClasses.efirma.fileUploadArea}>
@@ -111,12 +121,13 @@ export default function EFirmaModal({ isOpen, onClose, medicoId, medicoNombre, e
                   type="file" 
                   accept=".cer"
                   className="hidden" 
-                  onChange={(e) => setFileCer(e.target.files[0])}
+                  onChange={(e) => setValue('fileCer', e.target.files?.[0] || null, { shouldValidate: true })}
                 />
               </label>
               <p className="text-[10px] text-slate-400 font-mono truncate">
                 {fileCer ? `✓ ${fileCer.name}` : 'Haga clic para examinar .cer'}
               </p>
+              {errors.fileCer && <p className={UIClasses.forms.error}>{errors.fileCer.message}</p>}
             </div>
 
             {/* Campo Clave Privada .key */}
@@ -128,12 +139,13 @@ export default function EFirmaModal({ isOpen, onClose, medicoId, medicoNombre, e
                   type="file" 
                   accept=".key"
                   className="hidden" 
-                  onChange={(e) => setFileKey(e.target.files[0])}
+                  onChange={(e) => setValue('fileKey', e.target.files?.[0] || null, { shouldValidate: true })}
                 />
               </label>
               <p className="text-[10px] text-slate-400 font-mono truncate">
                 {fileKey ? `✓ ${fileKey.name}` : 'Haga clic para examinar .key'}
               </p>
+              {errors.fileKey && <p className={UIClasses.forms.error}>{errors.fileKey.message}</p>}
             </div>
           </div>
 
@@ -145,13 +157,13 @@ export default function EFirmaModal({ isOpen, onClose, medicoId, medicoNombre, e
             <div className="relative">
               <input
                 type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
                 placeholder="Ingrese su clave privada del SAT..."
-                className="w-full px-4 py-3 bg-white border border-slate-200 rounded-2xl text-sm font-medium focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all pr-10"
+                className={`w-full px-4 py-3 bg-white border rounded-2xl text-sm font-medium focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all pr-10 ${errors.password ? 'border-rose-400' : 'border-slate-200'}`}
+                {...register('password')}
               />
               <LockClosedIcon className="w-5 h-5 text-slate-400 absolute right-3 top-3.5" />
             </div>
+            {errors.password && <p className={UIClasses.forms.error}>{errors.password.message}</p>}
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
@@ -162,9 +174,9 @@ export default function EFirmaModal({ isOpen, onClose, medicoId, medicoNombre, e
               variant="primary" 
               type="submit" 
               icon={ArrowUpTrayIcon}
-              disabled={loading}
+              disabled={isSubmitting}
             >
-              {loading ? 'Validando e.firma con SAT...' : 'Vincular e.firma'}
+              {isSubmitting ? 'Validando e.firma con SAT...' : 'Vincular e.firma'}
             </UI.Btn>
           </div>
         </form>

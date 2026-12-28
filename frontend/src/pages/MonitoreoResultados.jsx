@@ -30,6 +30,9 @@ import {
 } from '@heroicons/react/24/outline';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useEffect, useState, useMemo } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { io } from 'socket.io-client';
@@ -55,6 +58,26 @@ import MachineMonitorModal from '@/components/ui/MachineMonitorModal';
 import { useSortableData } from '@/hooks/useSortableData';
 import { UIClasses } from '@/styles/UIClasses';
 import { UI } from '@/components/ui/UI';
+
+const nuevoEquipoSchema = z.object({
+  nombre: z.string().trim().min(1, 'El nombre del equipo es obligatorio'),
+  fabricante: z.string().optional().default('Mindray Medical'),
+  area: z.string().optional().default('Hematología Automatizada'),
+  ip: z.string().trim().min(1, 'La dirección IP del analizador es obligatoria'),
+  puerto: z
+    .union([z.number(), z.string()])
+    .refine((v) => !isNaN(Number(v)) && Number(v) >= 1 && Number(v) <= 65535, 'Puerto TCP inválido (1-65535)'),
+  protocolo: z.string().optional().default('HL7 v2.5 / MLLP')
+});
+
+const defaultEquipoValues = {
+  nombre: '',
+  fabricante: 'Mindray Medical',
+  area: 'Hematología Automatizada',
+  ip: '',
+  puerto: 2575,
+  protocolo: 'HL7 v2.5 / MLLP'
+};
 
 // Analizadores clínicos predeterminados para inicialización rápida / demostración
 const ANALIZADORES_DEMO = [
@@ -127,18 +150,24 @@ export default function MonitoreoResultados() {
   const [dispositivosDescubiertos, setDispositivosDescubiertos] = useState([]);
   const [showDispositivosModal, setShowDispositivosModal] = useState(false);
 
-  // Modal para Conectar Analizador por IP / Socket TCP
+  // Modal para Conectar Analizador por IP / Socket TCP validado con React Hook Form + Zod
   const [isAddEquipoModalOpen, setIsAddEquipoModalOpen] = useState(false);
   const [testingSocket, setTestingSocket] = useState(false);
   const [socketTestResult, setSocketTestResult] = useState(null);
-  const [nuevoEquipoForm, setNuevoEquipoForm] = useState({
-    nombre: '',
-    fabricante: 'Mindray Medical',
-    area: 'Hematología Automatizada',
-    ip: '',
-    puerto: 2575,
-    protocolo: 'HL7 v2.5 / MLLP'
+  const {
+    register: registerEquipo,
+    handleSubmit: handleSubmitEquipo,
+    setValue: setValueEquipo,
+    getValues: getValuesEquipo,
+    watch: watchEquipo,
+    reset: resetEquipo,
+    formState: { errors: errorsEquipo }
+  } = useForm({
+    resolver: zodResolver(nuevoEquipoSchema),
+    defaultValues: defaultEquipoValues
   });
+
+  const ipEquipoActual = watchEquipo('ip');
 
   // Cargar Resultados de Laboratorio
   const cargarResultados = async () => {
@@ -458,14 +487,19 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
 
   // Probar socket TCP contra la IP del analizador
   const handleProbarSocket = async () => {
-    if (!nuevoEquipoForm.ip) {
+    const currentEquipo = getValuesEquipo();
+    if (!currentEquipo.ip || !String(currentEquipo.ip).trim()) {
       toast.warning('Ingresa la dirección IP del analizador');
       return;
     }
     setTestingSocket(true);
     setSocketTestResult(null);
     try {
-      const res = await probarConexionEquipo(nuevoEquipoForm);
+      const res = await probarConexionEquipo({
+        ...currentEquipo,
+        ip: String(currentEquipo.ip).trim(),
+        puerto: Number(currentEquipo.puerto) || 2575
+      });
       if (res.data?.success) {
         setSocketTestResult(res.data.data);
         if (res.data.data?.socketAbierto) {
@@ -482,28 +516,20 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
     }
   };
 
-  // Guardar nuevo analizador vinculado
-  const handleGuardarNuevoEquipo = async (e) => {
-    e.preventDefault();
-    if (!nuevoEquipoForm.ip || !nuevoEquipoForm.nombre) {
-      toast.warning('Ingresa al menos el nombre y la dirección IP del analizador');
-      return;
-    }
+  // Guardar nuevo analizador vinculado validado con Zod
+  const onGuardarNuevoEquipo = async (data) => {
     setTestingSocket(true);
     try {
-      const res = await probarConexionEquipo(nuevoEquipoForm);
+      const res = await probarConexionEquipo({
+        ...data,
+        ip: data.ip.trim(),
+        puerto: Number(data.puerto)
+      });
       if (res.data?.success) {
-        toast.success(`Analizador ${nuevoEquipoForm.nombre} vinculado al LIS`);
+        toast.success(`Analizador ${data.nombre} vinculado al LIS`);
         await cargarEquipos();
         setIsAddEquipoModalOpen(false);
-        setNuevoEquipoForm({
-          nombre: '',
-          fabricante: 'Mindray Medical',
-          area: 'Hematología Automatizada',
-          ip: '',
-          puerto: 2575,
-          protocolo: 'HL7 v2.5 / MLLP'
-        });
+        resetEquipo(defaultEquipoValues);
         setSocketTestResult(null);
       }
     } catch (err) {
@@ -1308,14 +1334,13 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setNuevoEquipoForm(prev => ({
-                        ...prev,
-                        nombre: p.nombre,
-                        fabricante: p.fabricante,
-                        area: p.area,
-                        puerto: p.puerto,
-                        protocolo: p.protocolo
-                      }))}
+                      onClick={() => {
+                        setValueEquipo('nombre', p.nombre, { shouldValidate: true });
+                        setValueEquipo('fabricante', p.fabricante);
+                        setValueEquipo('area', p.area);
+                        setValueEquipo('puerto', p.puerto, { shouldValidate: true });
+                        setValueEquipo('protocolo', p.protocolo);
+                      }}
                       className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 transition-all"
                     >
                       {p.nombre}
@@ -1325,7 +1350,7 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
               </div>
 
               {/* Formulario */}
-              <form onSubmit={handleGuardarNuevoEquipo} className="space-y-4">
+              <form onSubmit={handleSubmitEquipo(onGuardarNuevoEquipo)} noValidate className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-700 block mb-1">
@@ -1333,12 +1358,11 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                     </label>
                     <input
                       type="text"
-                      required
                       placeholder="Ej. Mindray BC-5000"
-                      value={nuevoEquipoForm.nombre}
-                      onChange={(e) => setNuevoEquipoForm({ ...nuevoEquipoForm, nombre: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                      {...registerEquipo('nombre')}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden ${errorsEquipo.nombre ? 'border-rose-400' : 'border-slate-200'}`}
                     />
+                    {errorsEquipo.nombre && <p className={UIClasses.forms.error}>{errorsEquipo.nombre.message}</p>}
                   </div>
 
                   <div>
@@ -1348,8 +1372,7 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                     <input
                       type="text"
                       placeholder="Ej. Mindray Medical"
-                      value={nuevoEquipoForm.fabricante}
-                      onChange={(e) => setNuevoEquipoForm({ ...nuevoEquipoForm, fabricante: e.target.value })}
+                      {...registerEquipo('fabricante')}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                     />
                   </div>
@@ -1362,12 +1385,11 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                     </label>
                     <input
                       type="text"
-                      required
                       placeholder="Ej. 192.168.1.120"
-                      value={nuevoEquipoForm.ip}
-                      onChange={(e) => setNuevoEquipoForm({ ...nuevoEquipoForm, ip: e.target.value.trim() })}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                      {...registerEquipo('ip')}
+                      className={`w-full px-3 py-2 rounded-xl border font-mono text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden ${errorsEquipo.ip ? 'border-rose-400' : 'border-slate-200'}`}
                     />
+                    {errorsEquipo.ip && <p className={UIClasses.forms.error}>{errorsEquipo.ip.message}</p>}
                   </div>
 
                   <div>
@@ -1376,12 +1398,11 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                     </label>
                     <input
                       type="number"
-                      required
                       placeholder="2575"
-                      value={nuevoEquipoForm.puerto}
-                      onChange={(e) => setNuevoEquipoForm({ ...nuevoEquipoForm, puerto: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                      {...registerEquipo('puerto')}
+                      className={`w-full px-3 py-2 rounded-xl border font-mono text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden ${errorsEquipo.puerto ? 'border-rose-400' : 'border-slate-200'}`}
                     />
+                    {errorsEquipo.puerto && <p className={UIClasses.forms.error}>{errorsEquipo.puerto.message}</p>}
                   </div>
                 </div>
 
@@ -1393,8 +1414,7 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                     <input
                       type="text"
                       placeholder="Ej. Hematología"
-                      value={nuevoEquipoForm.area}
-                      onChange={(e) => setNuevoEquipoForm({ ...nuevoEquipoForm, area: e.target.value })}
+                      {...registerEquipo('area')}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                     />
                   </div>
@@ -1406,8 +1426,7 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                     <input
                       type="text"
                       placeholder="HL7 v2.5 / MLLP"
-                      value={nuevoEquipoForm.protocolo}
-                      onChange={(e) => setNuevoEquipoForm({ ...nuevoEquipoForm, protocolo: e.target.value })}
+                      {...registerEquipo('protocolo')}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                     />
                   </div>
@@ -1434,7 +1453,7 @@ ${generatedResults.map((r, i) => `OBX|${i+1}|NM|${r.codigo}^${r.nombre}||${r.val
                   <button
                     type="button"
                     onClick={handleProbarSocket}
-                    disabled={testingSocket || !nuevoEquipoForm.ip}
+                    disabled={testingSocket || !ipEquipoActual}
                     className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
                   >
                     <CommandLineIcon className={`w-4 h-4 ${testingSocket ? 'animate-spin' : ''}`} />

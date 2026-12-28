@@ -1,6 +1,9 @@
 import { UI } from '@/components/ui/UI';
 import { CheckCircleIcon, PrinterIcon, TicketIcon } from '@heroicons/react/24/outline';
-import { useEffect, useState, useReducer } from 'react';
+import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { toast } from 'react-toastify';
 import { crearTurno } from '../api/turnos';
 import { listaPacientes } from '../api/paciente';
@@ -10,69 +13,56 @@ const getInitialConsultorio = () => {
   return typeof window !== 'undefined' ? (localStorage.getItem('turno_consultorio_activo') || 'Consultorio 5') : 'Consultorio 5';
 };
 
-const initialTurnoForm = {
+const turnoSchema = z.object({
+  pacienteId: z.string().optional().default(''),
+  nombrePaciente: z.string().trim().min(1, 'El nombre del paciente o visitante es obligatorio'),
+  medicoId: z.string().optional().default(''),
+  servicio: z.string().min(1, 'Seleccione un servicio'),
+  prioridad: z.enum(['normal', 'preferencial', 'alta']),
+  consultorio: z.string().min(1, 'Seleccione un consultorio o destino'),
+  motivo: z.string().max(250, 'Máximo 250 caracteres').optional().default('')
+});
+
+const getDefaultValues = () => ({
   nombrePaciente: '',
   pacienteId: '',
   medicoId: '',
   servicio: 'Consulta General',
   prioridad: 'normal',
   consultorio: getInitialConsultorio(),
-  motivo: '',
-  loading: false,
-  ticketGenerado: null
-};
-
-function turnoReducer(state, action) {
-  switch (action.type) {
-    case 'SET_FIELD':
-      return { ...state, [action.field]: action.value };
-    case 'SELECT_PACIENTE':
-      return { ...state, pacienteId: action.id, nombrePaciente: action.nombre };
-    case 'SET_LOADING':
-      return { ...state, loading: action.loading };
-    case 'SET_TICKET':
-      return {
-        ...state,
-        ticketGenerado: action.ticket,
-        loading: false,
-        nombrePaciente: '',
-        pacienteId: '',
-        medicoId: '',
-        servicio: 'Consulta General',
-        prioridad: 'normal',
-        consultorio: getInitialConsultorio(),
-        motivo: ''
-      };
-    case 'RESET_TICKET':
-      return { ...state, ticketGenerado: null };
-    default:
-      return state;
-  }
-}
+  motivo: ''
+});
 
 export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
-  const [formState, dispatch] = useReducer(turnoReducer, initialTurnoForm);
-  const {
-    nombrePaciente,
-    pacienteId,
-    medicoId,
-    servicio,
-    prioridad,
-    consultorio,
-    motivo,
-    loading,
-    ticketGenerado
-  } = formState;
-
+  const [ticketGenerado, setTicketGenerado] = useState(null);
   const [pacientesList, setPacientesList] = useState([]);
   const [medicosList, setMedicosList] = useState([]);
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    reset,
+    formState: { errors, isSubmitting }
+  } = useForm({
+    resolver: zodResolver(turnoSchema),
+    defaultValues: getDefaultValues()
+  });
+
+  const pacienteId = watch('pacienteId');
+  const medicoId = watch('medicoId');
+  const servicio = watch('servicio');
+  const prioridad = watch('prioridad');
+  const consultorio = watch('consultorio');
 
   useEffect(() => {
     if (isOpen) {
       cargarCatalogos();
-      dispatch({ type: 'RESET_TICKET' });
+      setTicketGenerado(null);
+      reset(getDefaultValues());
     }
-  }, [isOpen]);
+  }, [isOpen, reset]);
 
   const cargarCatalogos = async () => {
     try {
@@ -96,34 +86,29 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
         nombre = `${pac.nombre} ${pac.apellidoPaterno || ''}`.trim();
       }
     }
-    dispatch({ type: 'SELECT_PACIENTE', id, nombre });
+    setValue('pacienteId', id);
+    setValue('nombrePaciente', nombre, { shouldValidate: Boolean(nombre) });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!nombrePaciente.trim()) {
-      return toast.warning('Por favor ingresa el nombre del paciente/visitante');
-    }
-
-    dispatch({ type: 'SET_LOADING', loading: true });
+  const onSubmit = async (data) => {
     try {
       const res = await crearTurno({
-        nombrePaciente,
-        paciente: pacienteId || null,
-        medico: medicoId || null,
-        servicio,
-        prioridad,
-        consultorio,
-        motivo
+        nombrePaciente: data.nombrePaciente,
+        paciente: data.pacienteId || null,
+        medico: data.medicoId || null,
+        servicio: data.servicio,
+        prioridad: data.prioridad,
+        consultorio: data.consultorio,
+        motivo: data.motivo || ''
       });
       const nuevo = res.data?.data;
       toast.success('Ticket generado exitosamente');
       onTurnoCreado?.();
-      dispatch({ type: 'SET_TICKET', ticket: nuevo });
+      reset(getDefaultValues());
+      setTicketGenerado(nuevo);
     } catch (error) {
       console.error(error);
       toast.error('Error al generar el ticket de turno');
-      dispatch({ type: 'SET_LOADING', loading: false });
     }
   };
 
@@ -202,7 +187,7 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
           </div>
 
           <div className="flex justify-center gap-3 pt-4 border-t border-slate-100">
-            <UI.Btn variant="secondary" onClick={() => dispatch({ type: 'RESET_TICKET' })}>
+            <UI.Btn variant="secondary" onClick={() => setTicketGenerado(null)}>
               Generar Otro Ticket
             </UI.Btn>
             <UI.Btn variant="success" icon={PrinterIcon} onClick={handleImprimir}>
@@ -214,7 +199,7 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
           <UI.ModalSeleccionado title="1. Datos del Paciente / Visitante">
             <div className="col-span-full grid grid-cols-1 md:grid-cols-2 gap-6">
               <UI.Select
@@ -232,10 +217,10 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
 
               <UI.Input
                 label="Nombre Completo del Paciente"
-                value={nombrePaciente}
-                onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'nombrePaciente', value: e.target.value })}
                 placeholder="Ej. María López Hernández"
                 required
+                error={errors.nombrePaciente?.message}
+                {...register('nombrePaciente')}
               />
             </div>
           </UI.ModalSeleccionado>
@@ -245,7 +230,7 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
               <UI.Select
                 label="Servicio Solicitado"
                 value={servicio}
-                onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'servicio', value: e.target.value })}
+                onChange={(e) => setValue('servicio', e.target.value, { shouldValidate: true })}
                 options={[
                   { value: 'Consulta General', label: 'Consulta General' },
                   { value: 'Especialidad', label: 'Consulta Especialista' },
@@ -258,7 +243,7 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
               <UI.Select
                 label="Nivel de Prioridad"
                 value={prioridad}
-                onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'prioridad', value: e.target.value })}
+                onChange={(e) => setValue('prioridad', e.target.value, { shouldValidate: true })}
                 options={[
                   { value: 'normal', label: '🟢 Normal' },
                   { value: 'preferencial', label: '🟡 Preferencial (Adulto Mayor / Embarazada)' },
@@ -269,7 +254,7 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
               <UI.Select
                 label="Médico Asignado (Opcional)"
                 value={medicoId}
-                onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'medicoId', value: e.target.value })}
+                onChange={(e) => setValue('medicoId', e.target.value)}
                 options={[
                   { value: '', label: '-- Cualquier Médico Disponible --' },
                   ...medicosList.map(m => ({
@@ -282,7 +267,7 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
               <UI.Select
                 label="Consultorio / Destino"
                 value={consultorio}
-                onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'consultorio', value: e.target.value })}
+                onChange={(e) => setValue('consultorio', e.target.value, { shouldValidate: true })}
                 options={[
                   { value: 'Consultorio 1', label: 'Consultorio 1' },
                   { value: 'Consultorio 2', label: 'Consultorio 2' },
@@ -300,9 +285,9 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
               <div className="col-span-full">
                 <UI.Input
                   label="Motivo o Observación Corta"
-                  value={motivo}
-                  onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'motivo', value: e.target.value })}
                   placeholder="Ej. Chequeo de presión arterial"
+                  error={errors.motivo?.message}
+                  {...register('motivo')}
                 />
               </div>
             </div>
@@ -312,8 +297,8 @@ export default function TurnoModal({ isOpen, onClose, onTurnoCreado }) {
             <UI.Btn variant="secondary" onClick={onClose} type="button">
               Cancelar
             </UI.Btn>
-            <UI.Btn variant="primary" type="submit" disabled={loading} icon={TicketIcon}>
-              {loading ? 'Generando Ticket...' : 'Generar Ticket'}
+            <UI.Btn variant="primary" type="submit" disabled={isSubmitting} icon={TicketIcon}>
+              {isSubmitting ? 'Generando Ticket...' : 'Generar Ticket'}
             </UI.Btn>
           </div>
         </form>

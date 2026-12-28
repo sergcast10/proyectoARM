@@ -1,6 +1,5 @@
 import { listaClientes } from '@/api/clientes';
 import { listarMedicos } from '@/api/medicos';
-import { listaPacientes } from '@/api/paciente';
 import { UI } from '@/components/ui/UI';
 import { UIClasses } from '@/styles/UIClasses';
 import {
@@ -15,7 +14,22 @@ import {
   XMarkIcon
 } from '@heroicons/react/24/outline';
 import { useEffect, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import Swal from 'sweetalert2';
+
+const tarifaOrdenSchema = z.object({
+  servicioPrincipal: z.string().trim().min(1, 'Ingresa el nombre del servicio principal'),
+  medico: z.string().trim().min(1, 'Selecciona el médico asignado al servicio'),
+  cliente: z.string().trim().min(1, 'Selecciona el cliente específico'),
+  precio: z
+    .string()
+    .trim()
+    .min(1, 'Ingresa un precio')
+    .refine((val) => !isNaN(Number(val)) && Number(val) > 0, 'Ingresa un precio mayor a $0'),
+  iva: z.enum(['16', '8', '7', '0'])
+});
 
 export default function OrdenModal({
   mostrar,
@@ -29,24 +43,39 @@ export default function OrdenModal({
   // Catálogos
   const [clientes, setClientes] = useState([]);
   const [medicos, setMedicos] = useState([]);
-  const [pacientes, setPacientes] = useState([]);
 
-  // Datos Generales de la Orden
-  const [servicioPrincipal, setServicioPrincipal] = useState('');
+  // Datos de paciente preservados en edición
   const [pacienteNombre, setPacienteNombre] = useState('');
   const [pacienteTelefono, setPacienteTelefono] = useState('');
 
   // Servicios / Tarifas Capturados
   const [serviciosCapturados, setServiciosCapturados] = useState([]);
 
-  // Formulario para Agregar Nuevo Servicio / Tarifa
-  const [nuevoItem, setNuevoItem] = useState({
-    servicio: '',
-    cliente: 'Todos (Público General)',
-    medico: '',
-    precio: '',
-    iva: '16'
+  // React Hook Form + Zod para Servicio Principal y Captura de Tarifa
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    getValues,
+    watch,
+    reset,
+    trigger,
+    formState: { errors }
+  } = useForm({
+    resolver: zodResolver(tarifaOrdenSchema),
+    defaultValues: {
+      servicioPrincipal: '',
+      cliente: 'Todos (Público General)',
+      medico: '',
+      precio: '',
+      iva: '16'
+    }
   });
+
+  const nuevoMedico = watch('medico');
+  const nuevoCliente = watch('cliente');
+  const nuevoPrecio = watch('precio');
+  const nuevoIva = watch('iva');
 
   // Estado para Edición en Línea en la Tabla
   const [filaEditando, setFilaEditando] = useState(null);
@@ -57,25 +86,19 @@ export default function OrdenModal({
   useEffect(() => {
     const cargarCatalogos = async () => {
       try {
-        const [resClientes, resMedicos, resPacientes] = await Promise.all([
+        const [resClientes, resMedicos] = await Promise.all([
           listaClientes(),
-          listarMedicos(),
-          listaPacientes().catch(() => ({ data: [] }))
+          listarMedicos()
         ]);
         const listaC = resClientes.data || [];
         const listaM = resMedicos.data || [];
-        const listaP = resPacientes.data?.data || resPacientes.data || [];
 
         setClientes(listaC);
         setMedicos(listaM);
-        setPacientes(listaP);
 
         // Preseleccionar primer médico
-        if (listaM.length > 0 && !nuevoItem.medico) {
-          setNuevoItem((prev) => ({
-            ...prev,
-            medico: prev.medico || listaM[0].nombre
-          }));
+        if (listaM.length > 0 && !getValues('medico')) {
+          setValue('medico', listaM[0].nombre);
         }
       } catch (error) {
         console.error('Error al cargar catálogos en OrdenModal:', error);
@@ -83,14 +106,20 @@ export default function OrdenModal({
     };
 
     if (mostrar) cargarCatalogos();
-  }, [mostrar]);
+  }, [mostrar, getValues, setValue]);
 
   // Cargar Orden para Edición o Resetear para Nueva Orden
   useEffect(() => {
     if (!mostrar) return;
 
     if (orden && orden._id) {
-      setServicioPrincipal(orden.servicio || '');
+      reset({
+        servicioPrincipal: orden.servicio || '',
+        cliente: 'Todos (Público General)',
+        medico: medicos[0]?.nombre || '',
+        precio: '',
+        iva: '16'
+      });
       setPacienteNombre(orden.paciente?.nombre || orden.cliente || '');
       setPacienteTelefono(orden.paciente?.telefono || '');
 
@@ -115,21 +144,20 @@ export default function OrdenModal({
       }
     } else {
       // Nueva Orden
-      setServicioPrincipal('');
-      setPacienteNombre('');
-      setPacienteTelefono('');
-      setServiciosCapturados([]);
-      setNuevoItem({
-        servicio: '',
+      reset({
+        servicioPrincipal: '',
         cliente: 'Todos (Público General)',
         medico: medicos[0]?.nombre || '',
         precio: '',
         iva: '16'
       });
+      setPacienteNombre('');
+      setPacienteTelefono('');
+      setServiciosCapturados([]);
       setFilaEditando(null);
       setFilaTemporal({});
     }
-  }, [mostrar, orden, medicos]);
+  }, [mostrar, orden, medicos, reset]);
 
   const cerrarModal = () => {
     setFilaEditando(null);
@@ -138,48 +166,25 @@ export default function OrdenModal({
     setMostrar(false);
   };
 
-  // Agregar nuevo servicio / tarifa a la tabla
-  const handleAgregarServicio = (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-
-    const conceptoFinal = servicioPrincipal.trim();
-    if (!conceptoFinal) {
-      return Swal.fire('Atención', 'Ingresa el nombre del Servicio en el campo superior antes de agregar tarifas', 'warning');
-    }
-
-    if (!nuevoItem.cliente) {
-      return Swal.fire('Atención', 'Selecciona el cliente específico al que aplica el precio', 'warning');
-    }
-
-    if (!nuevoItem.medico) {
-      return Swal.fire('Atención', 'Selecciona el médico asignado al servicio', 'warning');
-    }
-
-    const precioNum = parseFloat(nuevoItem.precio || 0);
-    if (isNaN(precioNum) || precioNum <= 0) {
-      return Swal.fire('Atención', 'Ingresa un precio válido mayor a $0', 'warning');
-    }
-
-    const ivaNum = parseFloat(nuevoItem.iva || 0);
+  // Agregar nuevo servicio / tarifa a la tabla validado con Zod
+  const onAgregarServicio = (data) => {
+    const conceptoFinal = data.servicioPrincipal.trim();
+    const precioNum = parseFloat(data.precio);
+    const ivaNum = parseFloat(data.iva || '0');
     const totalNum = precioNum + (precioNum * ivaNum) / 100;
 
     const nuevoRegistro = {
       id: `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       servicio: conceptoFinal,
-      cliente: nuevoItem.cliente,
-      medico: nuevoItem.medico,
+      cliente: data.cliente,
+      medico: data.medico,
       precio: precioNum,
       iva: ivaNum,
       total: totalNum
     };
 
     setServiciosCapturados((prev) => [...prev, nuevoRegistro]);
-
-    // Limpiar campo de precio
-    setNuevoItem((prev) => ({
-      ...prev,
-      precio: ''
-    }));
+    setValue('precio', '');
   };
 
   // Manejo de edición en línea
@@ -239,8 +244,10 @@ export default function OrdenModal({
 
   // Guardar Orden Completa
   const handleGuardarOrden = async () => {
-    const tituloFinal = servicioPrincipal.trim() || serviciosCapturados[0]?.servicio || '';
+    const rawServicio = (getValues('servicioPrincipal') || '').trim();
+    const tituloFinal = rawServicio || serviciosCapturados[0]?.servicio || '';
     if (!tituloFinal) {
+      await trigger('servicioPrincipal');
       return Swal.fire('Atención', 'Ingresa el nombre o concepto del servicio principal', 'warning');
     }
 
@@ -342,9 +349,9 @@ export default function OrdenModal({
               <UI.Input
                 label="Servicio"
                 placeholder="Ej. Consulta Médica, Check-up, Certificado..."
-                value={servicioPrincipal}
-                onChange={(e) => setServicioPrincipal(e.target.value)}
                 required
+                error={errors.servicioPrincipal?.message}
+                {...register('servicioPrincipal')}
               />
             </div>
           </UI.Grid>
@@ -364,32 +371,33 @@ export default function OrdenModal({
             </div>
           </UI.Flex>
 
-          <form onSubmit={handleAgregarServicio} className="space-y-3">
+          <form onSubmit={handleSubmit(onAgregarServicio)} noValidate className="space-y-3">
             <UI.Grid cols={1} md={12} gap={3} className="items-end">
               {/* Médico */}
               <div className="md:col-span-4">
                 <UI.Select
                   label="Médico"
-                  value={nuevoItem.medico}
+                  value={nuevoMedico}
                   onChange={(val) => {
                     const v = typeof val === 'object' && val !== null ? (val.target?.value ?? val.value ?? val.id ?? val) : val;
-                    setNuevoItem({ ...nuevoItem, medico: v });
+                    setValue('medico', v, { shouldValidate: true });
                   }}
                   options={medicos.map((m) => ({
                     value: m.nombre,
                     label: m.especialidad ? `Dr(a). ${m.nombre} (${m.especialidad})` : `Dr(a). ${m.nombre}`
                   }))}
                 />
+                {errors.medico && <p className={UIClasses.forms.error}>{errors.medico.message}</p>}
               </div>
 
               {/* Cliente Específico */}
               <div className="md:col-span-4">
                 <UI.Select
                   label="Cliente Específico"
-                  value={nuevoItem.cliente}
+                  value={nuevoCliente}
                   onChange={(val) => {
                     const v = typeof val === 'object' && val !== null ? (val.target?.value ?? val.value ?? val.id ?? val) : val;
-                    setNuevoItem({ ...nuevoItem, cliente: v });
+                    setValue('cliente', v, { shouldValidate: true });
                   }}
                   options={[
                     { value: 'Todos (Público General)', label: '🌍 Todos (Público General / Universal)' },
@@ -399,6 +407,7 @@ export default function OrdenModal({
                     }))
                   ]}
                 />
+                {errors.cliente && <p className={UIClasses.forms.error}>{errors.cliente.message}</p>}
               </div>
 
               {/* Precio */}
@@ -409,9 +418,9 @@ export default function OrdenModal({
                   step="0.01"
                   min="0"
                   placeholder="0.00"
-                  value={nuevoItem.precio}
-                  onChange={(e) => setNuevoItem({ ...nuevoItem, precio: e.target.value })}
                   required
+                  error={errors.precio?.message}
+                  {...register('precio')}
                 />
               </div>
 
@@ -419,10 +428,10 @@ export default function OrdenModal({
               <div className="md:col-span-1">
                 <UI.Select
                   label="IVA"
-                  value={nuevoItem.iva}
+                  value={nuevoIva}
                   onChange={(val) => {
                     const v = typeof val === 'object' && val !== null ? (val.target?.value ?? val.value ?? val.id ?? val) : val;
-                    setNuevoItem({ ...nuevoItem, iva: v });
+                    setValue('iva', v, { shouldValidate: true });
                   }}
                   options={[
                     { value: '16', label: '16%' },
@@ -448,11 +457,11 @@ export default function OrdenModal({
               </div>
             </UI.Grid>
 
-            {nuevoItem.precio && !isNaN(parseFloat(nuevoItem.precio)) && (
+            {nuevoPrecio && !isNaN(parseFloat(nuevoPrecio)) && (
               <div className="text-right text-xs text-slate-600 font-medium">
-                Precio: <strong>${parseFloat(nuevoItem.precio).toFixed(2)}</strong> + IVA ({nuevoItem.iva}%):{' '}
+                Precio: <strong>${parseFloat(nuevoPrecio).toFixed(2)}</strong> + IVA ({nuevoIva}%):{' '}
                 <strong className="text-indigo-700 font-mono">
-                  ${(parseFloat(nuevoItem.precio) * (1 + parseFloat(nuevoItem.iva) / 100)).toFixed(2)} MXN
+                  ${(parseFloat(nuevoPrecio) * (1 + parseFloat(nuevoIva) / 100)).toFixed(2)} MXN
                 </strong>
               </div>
             )}

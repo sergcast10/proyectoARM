@@ -1,12 +1,48 @@
-import { PlusIcon, TrashIcon, BeakerIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { motion as Motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { toast } from 'react-toastify';
 import { listarMedicos } from '../api/medicos';
 import { listaPacientes } from '../api/paciente';
 import { actualizarReporte, crearReporte } from '../api/reportesLaboratorio';
 import { UIClasses } from '../styles/UIClasses';
 import { UI } from './ui/UI';
+
+const muestraReporteSchema = z.object({
+  tipoMuestra: z.string().trim().min(1, 'Indique el tipo de muestra'),
+  codigoBarras: z.string().optional().default(''),
+  estado: z.enum(['pendiente', 'recolectada', 'procesada', 'rechazada']).default('recolectada'),
+  observaciones: z.string().optional().default('')
+});
+
+const reporteLaboratorioSchema = z.object({
+  pacienteId: z.string().trim().min(1, 'Seleccione el paciente'),
+  medicoSolicitante: z.string().trim().min(1, 'Seleccione el médico solicitante'),
+  estado: z.string().default('pendiente'),
+  muestras: z.array(muestraReporteSchema).default([]),
+  observacionesGenerales: z.string().optional().default(''),
+  biometriaHematica: z.record(z.string(), z.any()).default({}),
+  quimicaSanguinea: z.record(z.string(), z.any()).default({}),
+  coagulacion: z.record(z.string(), z.any()).default({}),
+  inmunologia: z.record(z.string(), z.any()).default({}),
+  examenOrina: z.record(z.string(), z.any()).default({})
+});
+
+const getEmptyReporteValues = () => ({
+  pacienteId: '',
+  medicoSolicitante: '',
+  estado: 'pendiente',
+  muestras: [],
+  observacionesGenerales: '',
+  biometriaHematica: {},
+  quimicaSanguinea: {},
+  coagulacion: {},
+  inmunologia: {},
+  examenOrina: {}
+});
 
 const CLINICAL_TABS = [
   { id: 'general', label: 'Datos Generales' },
@@ -77,28 +113,33 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
   const [pacientes, setPacientes] = useState([]);
   const [medicos, setMedicos] = useState([]);
   const [loadingConfig, setLoadingConfig] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeClinicalTab, setActiveClinicalTab] = useState('general');
 
-  const [formData, setFormData] = useState({
-    pacienteId: '',
-    medicoSolicitante: '',
-    estado: 'pendiente',
-    muestras: [],
-    observacionesGenerales: '',
-    biometriaHematica: {},
-    quimicaSanguinea: {},
-    coagulacion: {},
-    inmunologia: {},
-    examenOrina: {}
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    getValues,
+    watch,
+    reset,
+    formState: { errors, isSubmitting }
+  } = useForm({
+    resolver: zodResolver(reporteLaboratorioSchema),
+    defaultValues: getEmptyReporteValues()
   });
+
+  const watched = watch();
+  const formData = {
+    ...watched,
+    muestras: Array.isArray(watched.muestras) ? watched.muestras : []
+  };
 
   useEffect(() => {
     if (isOpen) {
       cargarDependencias();
       setActiveClinicalTab('general');
       if (reporte) {
-        setFormData({
+        reset({
           pacienteId: reporte.paciente?._id || '',
           medicoSolicitante: reporte.medicoSolicitante?._id || '',
           estado: reporte.estado || 'pendiente',
@@ -111,21 +152,10 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
           examenOrina: reporte.examenOrina || {}
         });
       } else {
-        setFormData({
-          pacienteId: '',
-          medicoSolicitante: '',
-          estado: 'pendiente',
-          muestras: [],
-          observacionesGenerales: '',
-          biometriaHematica: {},
-          quimicaSanguinea: {},
-          coagulacion: {},
-          inmunologia: {},
-          examenOrina: {}
-        });
+        reset(getEmptyReporteValues());
       }
     }
-  }, [isOpen, reporte]);
+  }, [isOpen, reporte, reset]);
 
   const cargarDependencias = async () => {
     setLoadingConfig(true);
@@ -149,67 +179,67 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
   };
 
   const handleMuestraAdd = () => {
-    setFormData(prev => ({
-      ...prev,
-      muestras: [...prev.muestras, { tipoMuestra: '', codigoBarras: '', estado: 'recolectada', observaciones: '' }]
-    }));
+    const current = getValues('muestras') || [];
+    setValue('muestras', [
+      ...current,
+      { tipoMuestra: '', codigoBarras: '', estado: 'recolectada', observaciones: '' }
+    ]);
   };
 
   const handleMuestraChange = (index, field, value) => {
-    const list = [...formData.muestras];
-    list[index][field] = value;
-    setFormData({ ...formData, muestras: list });
+    const list = [...(getValues('muestras') || [])];
+    list[index] = { ...list[index], [field]: value };
+    setValue('muestras', list, { shouldValidate: Boolean(errors.muestras) });
   };
 
   const handleMuestraRemove = (index) => {
-    const list = [...formData.muestras];
+    const list = [...(getValues('muestras') || [])];
     list.splice(index, 1);
-    setFormData({ ...formData, muestras: list });
+    setValue('muestras', list, { shouldValidate: true });
   };
 
   const handleClinicalValueChange = (section, key, field, value) => {
-    setFormData(prev => {
-      const sectionData = prev[section] ? { ...prev[section] } : {};
-      const itemData = sectionData[key] ? { ...sectionData[key] } : { valor: '', unidad: '', rangoReferencia: '', esAnormal: false, fuente: 'Manual' };
-      
-      itemData[field] = value;
-      
-      const valStr = field === 'valor' ? value : (itemData.valor || '');
-      const refStr = field === 'rangoReferencia' ? value : (itemData.rangoReferencia || CLINICAL_FIELDS[section]?.find(f => f.key === key)?.ref || '');
+    const prevSection = getValues(section);
+    const sectionData = prevSection ? { ...prevSection } : {};
+    const itemData = sectionData[key] ? { ...sectionData[key] } : { valor: '', unidad: '', rangoReferencia: '', esAnormal: false, fuente: 'Manual' };
+    
+    itemData[field] = value;
+    
+    const valStr = field === 'valor' ? value : (itemData.valor || '');
+    const refStr = field === 'rangoReferencia' ? value : (itemData.rangoReferencia || CLINICAL_FIELDS[section]?.find(f => f.key === key)?.ref || '');
 
-      const evalRes = evaluarRangoReferencia(valStr, refStr);
-      itemData.esAnormal = evalRes.esAnormal;
-      itemData.flag = evalRes.flag;
+    const evalRes = evaluarRangoReferencia(valStr, refStr);
+    itemData.esAnormal = evalRes.esAnormal;
+    itemData.flag = evalRes.flag;
 
-      sectionData[key] = itemData;
-      return {
-        ...prev,
-        [section]: sectionData
-      };
-    });
+    sectionData[key] = itemData;
+    setValue(section, sectionData);
   };
 
-  const handleSubmit = async (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    if (!formData.pacienteId || !formData.medicoSolicitante) {
-      return toast.warning('Seleccione el Paciente y el Médico Solicitante');
-    }
-
-    setIsSubmitting(true);
+  const onValidSubmit = async (validData) => {
     try {
       if (reporte) {
-        await actualizarReporte(reporte._id, formData);
+        await actualizarReporte(reporte._id, validData);
         toast.success('Reporte actualizado correctamente');
       } else {
-        await crearReporte(formData);
+        await crearReporte(validData);
         toast.success('Reporte creado correctamente');
       }
       onClose();
     } catch (error) {
       console.error(error);
       toast.error('Ocurrió un error al guardar el reporte');
-    } finally {
-      setIsSubmitting(false);
+    }
+  };
+
+  const onInvalidSubmit = (fieldErrors) => {
+    if (fieldErrors.pacienteId || fieldErrors.medicoSolicitante || fieldErrors.muestras) {
+      setActiveClinicalTab('general');
+      toast.warning(
+        fieldErrors.pacienteId?.message ||
+        fieldErrors.medicoSolicitante?.message ||
+        'Revise los datos obligatorios de paciente, médico y muestras'
+      );
     }
   };
 
@@ -230,7 +260,7 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
       onClose={onClose}
       useForm={true}
       formId="reporteForm"
-      onSubmit={handleSubmit}
+      onSubmit={handleSubmit(onValidSubmit, onInvalidSubmit)}
       tamano="5xl"
       footer={
         <div className="flex justify-end gap-3 w-full">
@@ -281,21 +311,27 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
             {activeClinicalTab === 'general' && (
               <UI.AnimatedBox animation="slide" className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <UI.Select 
-                    label="Paciente"
-                    value={formData.pacienteId}
-                    onChange={(e) => setFormData({...formData, pacienteId: e?.target?.value ?? e})}
-                    options={opcionesPacientes}
-                    placeholder="-- Seleccionar Paciente --"
-                  />
+                  <div>
+                    <UI.Select 
+                      label="Paciente"
+                      value={formData.pacienteId}
+                      onChange={(e) => setValue('pacienteId', e?.target?.value ?? e, { shouldValidate: true })}
+                      options={opcionesPacientes}
+                      placeholder="-- Seleccionar Paciente --"
+                    />
+                    {errors.pacienteId && <p className={UIClasses.forms.error}>{errors.pacienteId.message}</p>}
+                  </div>
                   
-                  <UI.Select 
-                    label="Médico Solicitante (Sólo Activos)"
-                    value={formData.medicoSolicitante}
-                    onChange={(e) => setFormData({...formData, medicoSolicitante: e?.target?.value ?? e})}
-                    options={opcionesMedicos}
-                    placeholder="-- Seleccionar Médico --"
-                  />
+                  <div>
+                    <UI.Select 
+                      label="Médico Solicitante (Sólo Activos)"
+                      value={formData.medicoSolicitante}
+                      onChange={(e) => setValue('medicoSolicitante', e?.target?.value ?? e, { shouldValidate: true })}
+                      options={opcionesMedicos}
+                      placeholder="-- Seleccionar Médico --"
+                    />
+                    {errors.medicoSolicitante && <p className={UIClasses.forms.error}>{errors.medicoSolicitante.message}</p>}
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-slate-100">
@@ -314,12 +350,17 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
                     ) : (
                       formData.muestras.map((muestra, idx) => (
                         <div key={idx} className="flex flex-col md:flex-row gap-3 items-center bg-slate-50/60 p-3.5 rounded-2xl border border-slate-200/80">
-                          <input 
-                            type="text" placeholder="Ej. Sangre, Orina" required
-                            value={muestra.tipoMuestra}
-                            onChange={(e) => handleMuestraChange(idx, 'tipoMuestra', e.target.value)}
-                            className={UIClasses.inputs.text + " w-full md:w-1/4"}
-                          />
+                          <div className="w-full md:w-1/4">
+                            <input 
+                              type="text" placeholder="Ej. Sangre, Orina"
+                              value={muestra.tipoMuestra}
+                              onChange={(e) => handleMuestraChange(idx, 'tipoMuestra', e.target.value)}
+                              className={UIClasses.inputs.text + " w-full"}
+                            />
+                            {errors.muestras?.[idx]?.tipoMuestra && (
+                              <p className={UIClasses.forms.error}>{errors.muestras[idx].tipoMuestra.message}</p>
+                            )}
+                          </div>
                           <input 
                             type="text" placeholder="Código de Barras" 
                             value={muestra.codigoBarras}
@@ -349,8 +390,7 @@ export default function ReporteLaboratorioModal({ isOpen, onClose, reporte = nul
                 <div className="pt-6 border-t border-slate-100">
                   <UI.Label className="mb-2">Interpretación Médica y Conclusión</UI.Label>
                   <textarea 
-                    value={formData.observacionesGenerales || ''}
-                    onChange={(e) => setFormData({...formData, observacionesGenerales: e.target.value})}
+                    {...register('observacionesGenerales')}
                     placeholder="Escribe la interpretación clínica de los resultados aquí..."
                     className={UIClasses.inputs.textarea + " w-full h-32 focus:ring-indigo-500"}
                   />

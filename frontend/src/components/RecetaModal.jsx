@@ -1,4 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { 
   SparklesIcon, 
   DocumentPlusIcon, 
@@ -7,7 +10,6 @@ import {
   ChevronRightIcon,
   MagnifyingGlassIcon,
   PlusIcon,
-  UserIcon,
   ShieldExclamationIcon,
   DocumentDuplicateIcon,
   XMarkIcon,
@@ -19,10 +21,9 @@ import {
 } from '@heroicons/react/24/outline';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
-import { buscarEnfermedades } from '../api/cie11';
 import { listaPacientes } from '../api/paciente';
 import { listarMedicos } from '../api/medicos';
-import { crearReceta, descargarRecetaPDF, obtenerRecomendacionIA, procesarAudioAmbientalIA, enviarRecetaWhatsApp } from '../api/recetas';
+import { crearReceta, obtenerRecomendacionIA, enviarRecetaWhatsApp } from '../api/recetas';
 import { busquedaInteligenteFarmacos } from '../api/farmacos';
 import { UIClasses } from '../styles/UIClasses';
 import AmbientAIModal from './AmbientAIModal';
@@ -40,6 +41,23 @@ import {
   detectarInteraccionesReceta 
 } from '@/utils/clinicalRules';
 
+const medicamentoRecetaSchema = z.object({
+  nombre: z.string().trim().min(1, 'El nombre del fármaco es obligatorio'),
+  dosis: z.string().trim().min(1, 'La dosis es obligatoria'),
+  frecuencia: z.string().trim().min(1, 'La frecuencia es obligatoria'),
+  duracion: z.string().trim().min(1, 'La duración es obligatoria'),
+  indicaciones: z.string().optional().default(''),
+  farmacoId: z.string().nullable().optional(),
+  stockActual: z.number().nullable().optional(),
+  disponibleEnFarmacia: z.boolean().optional(),
+  fraccionControl: z.string().optional(),
+  sustanciaActiva: z.string().optional()
+});
+
+const recetaSchema = z.object({
+  medicamentos: z.array(medicamentoRecetaSchema).min(1, 'Agrega al menos un medicamento a la prescripción')
+});
+
 export default function RecetaModal({ isOpen, onClose, onSuccess }) {
   const [pacientes, setPacientes] = useState([]);
   const [pacienteSeleccionado, setPacienteSeleccionado] = useState(null);
@@ -47,9 +65,20 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
   
   const [diagnosticoSeleccionado, setDiagnosticoSeleccionado] = useState(null);
 
-  const [medicamentos, setMedicamentos] = useState([]);
+  const {
+    handleSubmit,
+    setValue,
+    getValues,
+    watch,
+    reset,
+    formState: { errors, isSubmitting }
+  } = useForm({
+    resolver: zodResolver(recetaSchema),
+    defaultValues: { medicamentos: [] }
+  });
+
+  const medicamentos = watch('medicamentos') || [];
   const [loadingIA, setLoadingIA] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Estado del Modal Conversacional IA
   const [isAmbientModalOpen, setIsAmbientModalOpen] = useState(false);
@@ -60,7 +89,6 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
   const [activeSuggestIdx, setActiveSuggestIdx] = useState(null);
   const [sugerenciasFarmacos, setSugerenciasFarmacos] = useState([]);
   const [buscandoFarmaco, setBuscandoFarmaco] = useState(false);
-  const [metodoBusqueda, setMetodoBusqueda] = useState('catalogo');
   const [farmacoParaLocalizar, setFarmacoParaLocalizar] = useState(null);
   const searchTimeoutRef = useRef(null);
 
@@ -77,7 +105,7 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
   const resetForm = () => {
     setPacienteSeleccionado(null);
     setDiagnosticoSeleccionado(null);
-    setMedicamentos([]);
+    reset({ medicamentos: [] });
     setBusquedaPaciente('');
     setActiveSuggestIdx(null);
     setSugerenciasFarmacos([]);
@@ -131,7 +159,8 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
           duracion: rec.duracionSugerida,
           indicaciones: `${rec.justificativa}. ADVERTENCIA: ${rec.advertencias}`
         };
-        setMedicamentos([...medicamentos, nuevoMed]);
+        const currentMeds = getValues('medicamentos') || [];
+        setValue('medicamentos', [...currentMeds, nuevoMed], { shouldValidate: true });
       }
     } catch (error) {
       toast.error("Error al conectar con Gemini AI");
@@ -150,7 +179,7 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
     }
 
     if (prescripcionesIA && prescripcionesIA.length > 0) {
-      setMedicamentos(prescripcionesIA);
+      setValue('medicamentos', prescripcionesIA, { shouldValidate: true });
       flagExito = true;
     }
 
@@ -167,29 +196,36 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
 
   // Operaciones de Fármacos
   const handleAddMedicamento = () => {
-    setMedicamentos([...medicamentos, { nombre: '', dosis: '', frecuencia: 'Cada 8 horas', duracion: '5 días', indicaciones: '' }]);
+    const current = getValues('medicamentos') || [];
+    setValue('medicamentos', [
+      ...current,
+      { nombre: '', dosis: '', frecuencia: 'Cada 8 horas', duracion: '5 días', indicaciones: '' }
+    ]);
   };
 
   const handleDuplicateMedicamento = (idx) => {
-    const original = medicamentos[idx];
+    const current = getValues('medicamentos') || [];
+    const original = current[idx];
     if (!original) return;
     const copia = { ...original };
-    const list = [...medicamentos];
+    const list = [...current];
     list.splice(idx + 1, 0, copia);
-    setMedicamentos(list);
+    setValue('medicamentos', list, { shouldValidate: true });
     toast.info("Medicamento duplicado");
   };
 
   const handleRemoveMedicamento = (idx) => {
-    const list = [...medicamentos];
+    const current = getValues('medicamentos') || [];
+    const list = [...current];
     list.splice(idx, 1);
-    setMedicamentos(list);
+    setValue('medicamentos', list, { shouldValidate: true });
   };
 
   const handleMedChange = (idx, field, value) => {
-    const list = [...medicamentos];
-    list[idx][field] = value;
-    setMedicamentos(list);
+    const current = getValues('medicamentos') || [];
+    const list = [...current];
+    list[idx] = { ...list[idx], [field]: value };
+    setValue('medicamentos', list, { shouldValidate: Boolean(errors.medicamentos) });
   };
 
   // Búsqueda inteligente con debounce en tiempo real conectada a la base de datos de la farmacia
@@ -213,7 +249,6 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
         const res = await busquedaInteligenteFarmacos(valor.trim());
         if (res.data?.ok && Array.isArray(res.data.farmacos) && res.data.farmacos.length > 0) {
           setSugerenciasFarmacos(res.data.farmacos);
-          setMetodoBusqueda(res.data.metodo || 'catalogo');
         } else {
           // Respaldo de contingencia local
           const fallbacks = FARMACOS_PREDICTIVOS
@@ -227,7 +262,6 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
               esLocalFallback: true
             }));
           setSugerenciasFarmacos(fallbacks);
-          setMetodoBusqueda('fallback');
         }
       } catch (err) {
         console.warn("Búsqueda de inventario con respaldo local:", err);
@@ -253,13 +287,15 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
     if (!diagnosticoSeleccionado && plantilla.diagnostico) {
       setDiagnosticoSeleccionado({ nombre: plantilla.diagnostico, idEnfermedad: 'PLANTILLA' });
     }
-    setMedicamentos([...medicamentos, ...plantilla.medicamentos.map(m => ({ ...m }))]);
+    const current = getValues('medicamentos') || [];
+    setValue('medicamentos', [...current, ...plantilla.medicamentos.map(m => ({ ...m }))], { shouldValidate: true });
     toast.success(`Combo cargado: ${plantilla.nombre}`);
   };
 
   // Seleccionar sugerencia del catálogo con stock real y fracción COFEPRIS
   const handleSeleccionarSugerencia = (idx, sug) => {
-    const list = [...medicamentos];
+    const current = getValues('medicamentos') || [];
+    const list = [...current];
     const nombreGenerico = sug.nombreGenerico ? ` (${sug.nombreGenerico})` : '';
     const presentacion = sug.presentacion ? ` ${sug.presentacion}` : '';
     const nombreFinal = sug.nombreComercial 
@@ -278,27 +314,17 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
       fraccionControl: sug.fraccionControl || 'libre_venta',
       sustanciaActiva: sug.sustanciaActiva || ''
     };
-    setMedicamentos(list);
+    setValue('medicamentos', list, { shouldValidate: true });
     setActiveSuggestIdx(null);
     setSugerenciasFarmacos([]);
   };
 
-  // Envío del Formulario
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  // Envío del Formulario validado con React Hook Form + Zod
+  const onSubmit = async (data) => {
     if (!pacienteSeleccionado) {
       return toast.error("Selecciona un paciente antes de emitir la receta");
     }
-    if (medicamentos.length === 0) {
-      return toast.error("Agrega al menos un medicamento a la prescripción");
-    }
 
-    const medsInvalidos = medicamentos.some(m => !m.nombre?.trim());
-    if (medsInvalidos) {
-      return toast.error("Todos los medicamentos deben contar con un nombre");
-    }
-
-    setIsSubmitting(true);
     try {
       let medicoId = localStorage.getItem('referenciaId') || localStorage.getItem('userId');
       if (!medicoId || medicoId.length !== 24) {
@@ -312,7 +338,7 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
       const payload = {
         paciente: pacienteSeleccionado._id,
         medico: medicoId,
-        medicamentos,
+        medicamentos: data.medicamentos,
         diagnostico: diagnosticoSeleccionado?.nombre || 'Consulta General'
       };
 
@@ -386,9 +412,11 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
       console.error(error);
       const msg = error.response?.data?.message || error.response?.data?.error || "Error al guardar y certificar la receta";
       toast.error(msg);
-    } finally {
-      setIsSubmitting(false);
     }
+  };
+
+  const onInvalidSubmit = () => {
+    toast.error('Completa los campos obligatorios (nombre, dosis, frecuencia y duración) de todos los medicamentos');
   };
 
   const modalFooter = (
@@ -672,7 +700,7 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
             </div>
 
             {/* Formulario Principal de Medicamentos */}
-            <form id="recetaForm" onSubmit={handleSubmit} className="flex-1 p-6 sm:p-8 space-y-6 overflow-y-auto max-h-[55vh] custom-scrollbar bg-slate-50/30">
+            <form id="recetaForm" onSubmit={handleSubmit(onSubmit, onInvalidSubmit)} noValidate className="flex-1 p-6 sm:p-8 space-y-6 overflow-y-auto max-h-[55vh] custom-scrollbar bg-slate-50/30">
               
               {/* ⚠️ Banner de Interacciones Medicamentosas en Tiempo Real */}
               {detectarInteraccionesReceta(medicamentos).length > 0 && (
@@ -845,6 +873,9 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                               </div>
                             )}
                           </div>
+                          {errors.medicamentos?.[idx]?.nombre && (
+                            <p className={UIClasses.forms.error}>{errors.medicamentos[idx].nombre.message}</p>
+                          )}
 
                           {/* Dropdown de Sugerencias con Inventario en Vivo */}
                           {activeSuggestIdx === idx && med.nombre && (
@@ -932,9 +963,12 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                             value={med.dosis} 
                             required
                             onChange={(e) => handleMedChange(idx, 'dosis', e.target.value)}
-                            className={UIClasses.forms.input + " text-xs"}
+                            className={`${UIClasses.forms.input} text-xs ${errors.medicamentos?.[idx]?.dosis ? UIClasses.forms.inputError : ''}`}
                             placeholder="Ej. 1 tableta (500mg), 10ml, 1 ampolleta"
                           />
+                          {errors.medicamentos?.[idx]?.dosis && (
+                            <p className={UIClasses.forms.error}>{errors.medicamentos[idx].dosis.message}</p>
+                          )}
                         </div>
 
                         {/* Campo Frecuencia + Chips Rápidos */}
@@ -947,9 +981,12 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                             value={med.frecuencia} 
                             required
                             onChange={(e) => handleMedChange(idx, 'frecuencia', e.target.value)}
-                            className={UIClasses.forms.input + " text-xs mb-1.5"}
+                            className={`${UIClasses.forms.input} text-xs mb-1.5 ${errors.medicamentos?.[idx]?.frecuencia ? UIClasses.forms.inputError : ''}`}
                             placeholder="Ej. Cada 8 horas"
                           />
+                          {errors.medicamentos?.[idx]?.frecuencia && (
+                            <p className={`${UIClasses.forms.error} mb-1.5`}>{errors.medicamentos[idx].frecuencia.message}</p>
+                          )}
                           {/* Chips Rápidos de Frecuencia */}
                           <div className="flex items-center gap-1 flex-wrap">
                             {CHIPS_FRECUENCIA.slice(0, 4).map((chip, cIdx) => (
@@ -980,7 +1017,7 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                               value={med.duracion} 
                               required
                               onChange={(e) => handleMedChange(idx, 'duracion', e.target.value)}
-                              className={UIClasses.forms.input + " text-xs sm:w-1/2"}
+                              className={`${UIClasses.forms.input} text-xs sm:w-1/2 ${errors.medicamentos?.[idx]?.duracion ? UIClasses.forms.inputError : ''}`}
                               placeholder="Ej. 5 días, 7 días"
                             />
                             {/* Chips Rápidos de Duración */}
@@ -1001,6 +1038,9 @@ export default function RecetaModal({ isOpen, onClose, onSuccess }) {
                               ))}
                             </div>
                           </div>
+                          {errors.medicamentos?.[idx]?.duracion && (
+                            <p className={UIClasses.forms.error}>{errors.medicamentos[idx].duracion.message}</p>
+                          )}
                         </div>
 
                         {/* Indicaciones para el Paciente */}
