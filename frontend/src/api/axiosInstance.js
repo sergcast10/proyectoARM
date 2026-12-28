@@ -68,7 +68,7 @@ axiosInstance.interceptors.response.use(
     }
 
     const status = error.response?.status;
-    const mensaje = error.response?.data?.error || error.message;
+    const mensaje = error.response?.data?.message || error.response?.data?.error || error.message;
 
     // Solo loguear si no es un 401 esperado en formulario de login
     const esPeticionLogin = error.config?.url?.includes('/login');

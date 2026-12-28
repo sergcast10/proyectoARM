@@ -12,10 +12,10 @@ router.post('/ia/comando', auth, iaController.procesarComando);
 
 // Catálogo CIE-11
 router.get('/cie11/buscar', auth, CIE11Controller.buscarEnfermedades);
-router.post('/cie11', auth, CIE11Controller.crearCIE11);
+router.post('/cie11', auth, permitirRoles('superadmin', 'admin', 'medico'), CIE11Controller.crearCIE11);
 
 // Impresora Térmica
-router.get('/impresora/estado', impresoraController.getEstadoImpresora);
+router.get('/impresora/estado', auth, impresoraController.getEstadoImpresora);
 router.post('/impresora/test', auth, impresoraController.testImpresion);
 
 // Administración y Mantenimiento
@@ -24,7 +24,7 @@ router.post('/admin/seed', auth, permitirRoles('superadmin', 'admin'), adminCont
 const tutorialesController = require('../controllers/tutorialesController');
 
 // Videotutoriales y Grabaciones de Pantalla
-router.get('/tutoriales/grabaciones', tutorialesController.obtenerGrabaciones);
+router.get('/tutoriales/grabaciones', auth, tutorialesController.obtenerGrabaciones);
 router.post('/tutoriales/abrir-carpeta', auth, tutorialesController.abrirCarpetaGrabaciones);
 
 module.exports = router;

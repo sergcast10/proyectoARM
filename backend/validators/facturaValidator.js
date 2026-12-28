@@ -117,4 +117,4 @@ exports.facturaValidator = Joi.object({
     data: Joi.binary(),
     contentType: Joi.string()
   }).optional()
-});
+}).unknown(true);

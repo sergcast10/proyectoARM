@@ -1,6 +1,5 @@
 const express = require('express');
 const cookieParser = require('cookie-parser');
-const session = require('express-session');
 const rutas = require('./routes/Routes');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -82,15 +81,6 @@ app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.use(cookieParser());
 
-// 🧹 Limpieza de cookies de sesión obsoletas para prevenir cabeceras infladas (error 431)
-app.use((req, res, next) => {
-  if (req.cookies && req.cookies['connect.sid']) {
-    res.clearCookie('connect.sid', { path: '/' });
-    res.clearCookie('connect.sid', { path: '/', domain: 'localhost' });
-  }
-  next();
-});
-
 // ✅ 4. RATE LIMITING (Soporte flexible para dev/prod)
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -115,10 +105,7 @@ const authLimiter = rateLimit({
 app.use('/api', globalLimiter);
 app.use('/api/login', authLimiter);
 
-// ✅ 5. ARQUITECTURA STATELESS (JWT via Headers sin cookies de sesión que hinchen cabeceras)
-// app.use(session) removido: la autenticación es 100% token Bearer en cabecera Authorization
-
-// ✅ 6. RUTAS
+// ✅ 5. RUTAS
 app.get('/', (req, res) => {
   res.status(200).json({
     status: 'success',

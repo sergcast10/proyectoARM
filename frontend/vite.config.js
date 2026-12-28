@@ -23,6 +23,38 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       include: ['qrcode']
     },
+    build: {
+      chunkSizeWarningLimit: 800,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('@react-pdf')) {
+                return 'vendor-pdf';
+              }
+              if (id.includes('recharts') || id.includes('d3-')) {
+                return 'vendor-charts';
+              }
+              if (id.includes('framer-motion')) {
+                return 'vendor-motion';
+              }
+              if (id.includes('@heroicons') || id.includes('@flaticon')) {
+                return 'vendor-icons';
+              }
+              if (id.includes('socket.io-client')) {
+                return 'vendor-socket';
+              }
+              if (id.includes('react-hook-form') || id.includes('zod') || id.includes('@hookform')) {
+                return 'vendor-forms';
+              }
+              if (id.includes('react-router') || id.includes('react-dom') || id.includes('/react/')) {
+                return 'vendor-react';
+              }
+            }
+          }
+        }
+      }
+    },
     server: {
       allowedHosts: true,
       host: '0.0.0.0',
@@ -45,8 +77,18 @@ export default defineConfig(({ mode }) => {
           ws: true,
           configure: (proxy) => {
             proxy.on('error', (err) => {
-              if (err.code === 'ECONNRESET' || err.code === 'ECONNREFUSED' || err.name === 'AggregateError') return;
+              if (err.code === 'ECONNRESET' || err.code === 'ECONNREFUSED' || err.code === 'EPIPE' || err.name === 'AggregateError') return;
               console.warn('[vite] Proxy socket error:', err.message);
+            });
+            proxy.on('proxyReqWs', (proxyReq, req, socket) => {
+              socket.on('error', (err) => {
+                if (err.code === 'ECONNRESET' || err.code === 'ECONNREFUSED' || err.code === 'EPIPE') return;
+              });
+            });
+            proxy.on('open', (proxySocket) => {
+              proxySocket.on('error', (err) => {
+                if (err.code === 'ECONNRESET' || err.code === 'ECONNREFUSED' || err.code === 'EPIPE') return;
+              });
             });
           }
         }

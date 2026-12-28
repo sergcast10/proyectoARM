@@ -37,7 +37,7 @@ export const crearUsuario = async (data) => {
   } 
   catch (err) 
   {
-    console.error('❌ Error al crear usuario:', err.response?.data || err.message);
+    console.error('❌ Error al crear usuario:', err.response?.data?.message || err.response?.data?.error || err.response?.data || err.message);
     throw err;
   }
 };

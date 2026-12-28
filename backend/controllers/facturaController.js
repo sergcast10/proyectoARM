@@ -9,12 +9,14 @@ const { enviarArchivoGenerado } = require('../utils/enviarArchivoGenerado');
 const { generarFacturaXML } = require('../utils/generarFacturaXML');
 const mongoose = require('mongoose');
 const logAction = require('../utils/logAction');
+const obtenerIp = require('../utils/obtenerIp');
 const crypto = require('crypto');
 const { saveFile, getAbsolutePath } = require('../utils/fileStorage');
 const fs = require('fs').promises;
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
 const { buildSafeFilter } = require('../utils/queryUtils');
+const { facturaValidator } = require('../validators/facturaValidator');
 
 const StampingService = require('../services/stampingService');
 
@@ -82,6 +84,9 @@ exports.listarFacturas = catchAsync(async (req, res) => {
 
 // ➕ Crear factura
 exports.crearFactura = catchAsync(async (req, res, next) => {
+  const { error } = facturaValidator.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const numeroGenerado = `${req.body.serie}-${req.body.folio}`;
   const existeFactura = await Factura.findOne({ numero: numeroGenerado });
   if (existeFactura) return next(new AppError('Ya existe una factura con ese número', 400));
@@ -116,7 +121,7 @@ exports.crearFactura = catchAsync(async (req, res, next) => {
       coti.fechaValidacion = new Date();
       coti.facturaId = nuevaFactura._id;
 
-      const userIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+      const userIp = obtenerIp(req);
       const usuarioNombre = req.user?.nickname || req.user?.nombre || 'Sistema';
       const usuarioRol = req.user?.rol || 'operador';
 
@@ -353,6 +358,41 @@ exports.testFacturapi = catchAsync(async (req, res, next) => {
         console.error('Error al probar Facturapi:', error);
         return next(new AppError('Fallo al comunicarse con Facturapi: ' + (error.message || 'Error desconocido'), 500));
     }
+});
+
+// 🔍 Diagnóstico Pre-Vuelo de Factura Guardada (Auditoría CFDI 4.0 & Facturapi sin timbrar)
+exports.diagnosticarFactura = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return next(new AppError('ID inválido para factura', 400));
+  }
+
+  const factura = await Factura.findById(id);
+  if (!factura) {
+    return next(new AppError('Factura no encontrada', 404));
+  }
+
+  const config = await obtenerConfigClinica(req.tenantId);
+  const diagnostico = await StampingService.diagnosticar(factura, config);
+
+  res.status(200).json({
+    status: 'success',
+    facturaId: factura._id,
+    serieFolio: `${factura.serie || 'F'}-${factura.numero || factura.folio || '0'}`,
+    diagnostico
+  });
+});
+
+// 🔍 Diagnóstico Pre-Vuelo de Payload (Auditoría en memoria antes de guardar)
+exports.diagnosticarPayloadFactura = catchAsync(async (req, res, next) => {
+  const data = req.body;
+  const config = await obtenerConfigClinica(req.tenantId);
+  const diagnostico = await StampingService.diagnosticar(data, config);
+
+  res.status(200).json({
+    status: 'success',
+    diagnostico
+  });
 });
 
 // 📧 Enviar factura por correo electrónico al cliente (PDF y XML)

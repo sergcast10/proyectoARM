@@ -8,12 +8,16 @@ const { generarRecetaPDF } = require('../utils/generarRecetaPDF');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
 const fhirService = require('../services/fhirService');
+const logAction = require('../utils/logAction');
+const recetaSchema = require('../validators/recetaValidator');
 
 /**
  * @desc    Crear una nueva receta médica
  * @route   POST /api/recetas
  */
 exports.crearReceta = catchAsync(async (req, res, next) => {
+  const { error } = recetaSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
   
   const medicoId = req.body.medico || req.user?.referenciaId;
 
@@ -27,6 +31,16 @@ exports.crearReceta = catchAsync(async (req, res, next) => {
 
   const receta = new Receta(req.body);
   await receta.save();
+
+  // 📝 Registro de auditoría
+  await logAction({
+    userId: req.user?.id || null,
+    nickname: req.user?.nickname || 'Sistema',
+    action: `Receta médica emitida (Folio: ${receta._id}) con ${receta.medicamentos?.length || 0} medicamentos`,
+    req,
+    io: req.app?.get('io')
+  });
+
   res.status(201).json({ success: true, data: receta });
 });
 

@@ -3,7 +3,10 @@ const { setupUserHandlers } = require('./userHandlers');
 const { setupChatHandlers } = require('./chatHandlers');
 const { setupNotificationHandlers } = require('./notificationHandlers');
 
+let ioInstance = null;
+
 module.exports = function(io) {
+  ioInstance = io;
   console.log('🔌 Configurando manejadores de Socket.io');
   
   // Namespaces organizados
@@ -106,8 +109,8 @@ function setupAdminHandlers(socket) {
   
   socket.on('broadcast', (message) => {
     // Verificar que sea admin
-    if (socket.user?.role === 'admin') {
-      io.emit('admin-broadcast', {
+    if (socket.user?.role === 'admin' && ioInstance) {
+      ioInstance.emit('admin-broadcast', {
         message,
         from: socket.user.email,
         timestamp: new Date().toISOString()
@@ -117,8 +120,8 @@ function setupAdminHandlers(socket) {
   
   socket.on('get-stats', () => {
     const stats = {
-      totalConnections: io.engine.clientsCount,
-      namespaces: Object.keys(io._nsps),
+      totalConnections: ioInstance?.engine?.clientsCount || 0,
+      namespaces: ioInstance ? Object.keys(ioInstance._nsps) : [],
       timestamp: new Date().toISOString()
     };
     socket.emit('server-stats', stats);

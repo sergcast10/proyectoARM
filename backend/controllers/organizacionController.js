@@ -1,7 +1,6 @@
 const Organizacion = require('../models/Organizacion');
 const Usuario = require('../models/usuario');
-const Log = require('../models/log');
-const getClientIp = require('../utils/obtenerIp');
+const logAction = require('../utils/logAction');
 
 // 🏢 1. Obtener la organización (clínica) del usuario actual
 const obtenerMiOrganizacion = async (req, res) => {
@@ -25,7 +24,6 @@ const obtenerMiOrganizacion = async (req, res) => {
 
 // 📝 2. Actualizar configuración de la clínica actual (Logo, Fiscal, Impresora)
 const actualizarMiOrganizacion = async (req, res) => {
-  const ip = getClientIp(req);
   try {
     const tenantId = req.tenantId;
     if (!tenantId) {
@@ -60,13 +58,11 @@ const actualizarMiOrganizacion = async (req, res) => {
       return res.status(404).json({ error: 'Organización no encontrada' });
     }
 
-    await Log.create({
-      userId: req.usuario?.id,
-      tenantId: tenantId,
+    await logAction({
+      tenantId,
       nickname: req.usuario?.nickname || 'Admin',
       action: 'actualizar_configuracion_clinica',
-      ip: ip,
-      userAgent: req.headers['user-agent']
+      req
     });
 
     res.status(200).json({
@@ -102,7 +98,6 @@ const listarOrganizaciones = async (req, res) => {
 
 // ➕ 4. (SuperAdmin) Crear una nueva clínica/organización
 const crearOrganizacion = async (req, res) => {
-  const ip = getClientIp(req);
   try {
     const { nombre, slug, razonSocial, rfc, direccion, telefono, email, plan, limiteUsuarios, adminInicial } = req.body;
 
@@ -156,13 +151,11 @@ const crearOrganizacion = async (req, res) => {
       }
     }
 
-    await Log.create({
-      userId: req.usuario?.id,
+    await logAction({
       tenantId: nuevaOrg._id,
       nickname: req.usuario?.nickname || 'SuperAdmin',
       action: 'crear_organizacion',
-      ip: ip,
-      userAgent: req.headers['user-agent']
+      req
     });
 
     res.status(201).json({
@@ -181,7 +174,6 @@ const crearOrganizacion = async (req, res) => {
 
 // 🔄 5. (SuperAdmin) Cambiar estado (Activar / Suspender clínica)
 const cambiarEstadoOrganizacion = async (req, res) => {
-  const ip = getClientIp(req);
   try {
     const { id } = req.params;
     const { activo } = req.body;
@@ -195,13 +187,11 @@ const cambiarEstadoOrganizacion = async (req, res) => {
       return res.status(404).json({ error: 'Organización no encontrada' });
     }
 
-    await Log.create({
-      userId: req.usuario?.id,
+    await logAction({
       tenantId: org._id,
       nickname: req.usuario?.nickname || 'SuperAdmin',
       action: activo ? 'activar_organizacion' : 'suspender_organizacion',
-      ip: ip,
-      userAgent: req.headers['user-agent']
+      req
     });
 
     res.status(200).json({

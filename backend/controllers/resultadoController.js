@@ -4,6 +4,7 @@ const ProcesoMaquina = require('../models/procesoMaquina');
 const labExtractor = require('../utils/labExtractor');
 const hl7Parser = require('../utils/hl7Parser');
 const { generarResultadoPDF } = require('../utils/generarResultadoPDF');
+const logAction = require('../utils/logAction');
 
 class ResultadoController {
   
@@ -278,6 +279,14 @@ class ResultadoController {
       const whatsappService = require('../services/whatsappService');
       whatsappService.notificarResultadoValidado(resultado, req.tenantId || resultado.tenantId).catch(err => {
         console.error('Error notificando resultado validado por WhatsApp:', err.message);
+      });
+
+      await logAction({
+        userId: userId || null,
+        nickname: req.user?.nickname || 'Químico Responsable',
+        action: `Estudio de laboratorio validado y firmado para la orden ${resultado.folioOrden || resultado._id}`,
+        req,
+        io: req.app?.get('io')
       });
 
       res.json({ 

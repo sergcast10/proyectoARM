@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 
 // Middleware para validar el token JWT
-const validarToken = (req, res, next) => {
+const validarToken = async (req, res, next) => {
   const authHeader = req.headers.authorization;
   let token = null;
 
@@ -28,8 +28,37 @@ const validarToken = (req, res, next) => {
     req.user = payload; // Para compatibilidad
     req.isSuperAdmin = payload.rol === 'superadmin';
     const headerTenant = req.headers['x-tenant-id'];
-    // 🛡️ Solo superadmin tiene permiso para conmutar de organización mediante la cabecera x-tenant-id
-    req.tenantId = (req.isSuperAdmin && headerTenant) ? headerTenant : (payload.tenantId || null);
+    
+    // 🛡️ Auto-sanación de Tenant para Superadmin:
+    // Si la cabecera viene con un tenant viejo o inexistente, verificar contra BD
+    const Organizacion = require('../models/Organizacion');
+    let tenantIdFinal = payload.tenantId || null;
+    if (req.isSuperAdmin && headerTenant) {
+      try {
+        const existe = await Organizacion.exists({ _id: headerTenant, activo: true });
+        if (existe) {
+          tenantIdFinal = headerTenant;
+        }
+      } catch (_) {}
+    }
+
+    // Si el tenant está huérfano en la base de datos, asociar a la clínica activa principal
+    if (req.isSuperAdmin && tenantIdFinal) {
+      try {
+        const orgValida = await Organizacion.exists({ _id: tenantIdFinal, activo: true });
+        if (!orgValida) {
+          const primeraOrg = await Organizacion.findOne({ activo: true });
+          if (primeraOrg) tenantIdFinal = primeraOrg._id;
+        }
+      } catch (_) {}
+    } else if (req.isSuperAdmin && !tenantIdFinal) {
+      try {
+        const primeraOrg = await Organizacion.findOne({ activo: true });
+        if (primeraOrg) tenantIdFinal = primeraOrg._id;
+      } catch (_) {}
+    }
+
+    req.tenantId = tenantIdFinal;
 
     const { runWithTenant } = require('../utils/tenantContext');
     const verificarMembresia = require('./verificarMembresia');

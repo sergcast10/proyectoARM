@@ -8,17 +8,20 @@ import Layout from "./components/Layout";
 import PageLoader from "./components/ui/PageLoader";
 import * as Pages from "./routes/appRoutes";
 
-// 🛡️ ProtectedRoute centralizado
+// 🛡️ ProtectedRoute centralizado con validación en tiempo real de token
 const ProtectedRoute = ({ token, children }) => {
-  return token ? children : <Navigate to="/login" replace />;
+  const isAuth = Boolean(token && localStorage.getItem('token'));
+  return isAuth ? children : <Navigate to="/login" replace />;
 };
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token'));
 
   useEffect(() => {
-    const storedToken = localStorage.getItem('token');
-    if (storedToken && storedToken !== token) setToken(storedToken);
+    const syncToken = () => {
+      setToken(localStorage.getItem('token') || null);
+    };
+    window.addEventListener('storage', syncToken);
 
     // Silenciar advertencias inofensivas emitidas por extensiones del navegador
     const handleRejection = (event) => {
@@ -27,7 +30,10 @@ export default function App() {
       }
     };
     window.addEventListener('unhandledrejection', handleRejection);
-    return () => window.removeEventListener('unhandledrejection', handleRejection);
+    return () => {
+      window.removeEventListener('storage', syncToken);
+      window.removeEventListener('unhandledrejection', handleRejection);
+    };
   }, []);
 
   return (

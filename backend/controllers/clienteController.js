@@ -5,6 +5,7 @@ const logAction = require('../utils/logAction');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
 const { buildSafeFilter } = require('../utils/queryUtils');
+const clienteSchema = require('../validators/clienteValidator');
 
 // 📋 Listar clientes con filtros seguros
 exports.listaClientes = catchAsync(async (req, res) => {
@@ -17,6 +18,9 @@ exports.listaClientes = catchAsync(async (req, res) => {
 
 // ➕ Crear cliente
 exports.crearCliente = catchAsync(async (req, res, next) => {
+    const { error } = clienteSchema.validate(req.body);
+    if (error) return next(new AppError(error.details[0].message, 400));
+
     const nuevoCliente = await clientes.create(req.body);
 
     const io = req.app.get('io');

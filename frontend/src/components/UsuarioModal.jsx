@@ -18,6 +18,7 @@ export default function UsuarioModal({ isOpen, onClose, usuario, modoEliminar = 
     watch,
     handleSubmit,
     setValue,
+    setError,
     reset,
     formState: { errors, isSubmitting }
   } = useForm({
@@ -112,9 +113,62 @@ export default function UsuarioModal({ isOpen, onClose, usuario, modoEliminar = 
     }
   }, [isOpen, usuario, reset]);
 
+  const handleMutationError = (err, accion) => {
+    const errorMsg = err.response?.data?.message || 
+                     (typeof err.response?.data?.error === 'string' ? err.response?.data?.error : null) || 
+                     err.message || 
+                     `Error al ${accion} usuario`;
+
+    // Vincular al campo específico de React Hook Form para resaltarlo en rojo
+    if (/email|correo/i.test(errorMsg)) {
+      setError('email', {
+        type: 'server',
+        message: errorMsg
+      });
+      setMostrarDatos(true);
+    } else if (/nickname|usuario/i.test(errorMsg)) {
+      setError('nickname', {
+        type: 'server',
+        message: errorMsg
+      });
+      setMostrarSeguridad(true);
+    } else if (/password|contrase/i.test(errorMsg)) {
+      setError('password', {
+        type: 'server',
+        message: errorMsg
+      });
+      setMostrarSeguridad(true);
+    }
+
+    Swal.fire({
+      icon: 'warning',
+      title: 'Atención al guardar',
+      text: errorMsg,
+      confirmButtonText: 'Entendido',
+      confirmButtonColor: '#3b82f6'
+    });
+  };
+
   const capturarUsuario = (data) => {
     const usuarioData = { ...data, activo: Boolean(data.activo) };
     
+    // Si es un nuevo usuario, la contraseña es obligatoria (mínimo 6 caracteres)
+    if (!usuario && (!usuarioData.password || usuarioData.password.trim().length < 6)) {
+      setError('password', {
+        type: 'manual',
+        message: 'La contraseña es obligatoria para nuevos usuarios (mínimo 6 caracteres)'
+      });
+      setMostrarSeguridad(true);
+      Swal.fire({
+        icon: 'warning',
+        title: 'Contraseña requerida',
+        text: 'Para registrar un nuevo usuario es obligatorio asignar una contraseña de al menos 6 caracteres.',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#3b82f6'
+      });
+      return;
+    }
+
     if (!usuarioData.password || usuarioData.password.trim() === '') {
       delete usuarioData.password;
       delete usuarioData.repetirPassword;
@@ -129,9 +183,7 @@ export default function UsuarioModal({ isOpen, onClose, usuario, modoEliminar = 
           toast.success('Usuario actualizado correctamente');
           onClose();
         },
-        onError: (err) => {
-          toast.error(err.response?.data?.error || 'Error al actualizar usuario');
-        }
+        onError: (err) => handleMutationError(err, 'actualizar')
       });
     } else {
       createUserMutation.mutate(usuarioData, {
@@ -139,9 +191,7 @@ export default function UsuarioModal({ isOpen, onClose, usuario, modoEliminar = 
           toast.success('Usuario registrado exitosamente');
           onClose();
         },
-        onError: (err) => {
-          toast.error(err.response?.data?.error || 'Error al registrar usuario');
-        }
+        onError: (err) => handleMutationError(err, 'registrar')
       });
     }
   };

@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "dev": "nodemon --max-http-header-size=65536 server.js",
     "start": "cross-env NODE_ENV=production node --max-http-header-size=65536 server.js"
   },
@@ -28,7 +29,6 @@
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "express-rate-limit": "^8.5.2",
-    "express-session": "^1.19.0",
     "facturapi": "^4.18.0",
     "helmet": "^8.2.0",
     "hpp": "^0.2.3",
@@ -41,6 +41,7 @@
     "nodemailer": "^9.0.4",
     "otplib": "^13.5.0",
     "pdfkit": "^0.17.2",
+    "playwright-core": "^1.63.0",
     "qrcode": "^1.5.4",
     "qs": "^6.15.3",
     "socket.io": "^4.8.3",
@@ -49,6 +50,7 @@
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "vitest": "^5.1.2"
   }
 }

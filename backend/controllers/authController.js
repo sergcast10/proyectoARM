@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const Usuario = require('../models/usuario');
 const generarToken = require('../utils/generarToken');
 const AuthValidator = require('../validators/authValidator');
-const Log = require('../models/log');
+const logAction = require('../utils/logAction');
 const getClientIp = require('../utils/obtenerIp');
 const twoFactorService = require('../utils/twoFactorService');
 const whatsappService = require('../services/whatsappService');
@@ -33,10 +33,22 @@ const login = async (req, res) => {
 
     if (!usuario) {
       console.warn('🔴 Intento de login fallido: Usuario o correo no encontrado:', identificador);
+      await logAction({
+        nickname: identificador || 'Desconocido',
+        action: 'login_fallido_usuario_inexistente',
+        req
+      });
       return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
     }
 
     if (usuario.activo === false) {
+      await logAction({
+        userId: usuario._id,
+        tenantId: usuario.tenantId?._id || usuario.tenantId || null,
+        nickname: usuario.nickname,
+        action: 'login_bloqueado_cuenta_inactiva',
+        req
+      });
       return res.status(403).json({ error: 'Tu cuenta se encuentra inactiva. Contacta al administrador.' });
     }
 
@@ -48,6 +60,13 @@ const login = async (req, res) => {
     const passwordValida = await usuario.compararPassword(req.body.password);
     if (!passwordValida) {
       console.warn('🔴 Intento de login fallido: Contraseña incorrecta para:', req.body.nickname);
+      await logAction({
+        userId: usuario._id,
+        tenantId: usuario.tenantId?._id || usuario.tenantId || null,
+        nickname: usuario.nickname,
+        action: 'login_fallido_password_incorrecta',
+        req
+      });
       return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
     }
 
@@ -77,13 +96,12 @@ const login = async (req, res) => {
     // Si NO tiene 2FA, emitir token de sesión final
     const token = generarToken(usuario);
 
-    await Log.create({
+    await logAction({
       userId: usuario._id,
       tenantId: usuario.tenantId?._id || usuario.tenantId || null,
       nickname: usuario.nickname,
       action: 'login',
-      ip: ip,
-      userAgent: req.headers['user-agent']
+      req
     });
 
     console.log('✅ Login exitoso para:', usuario.nickname);
@@ -103,7 +121,6 @@ const login = async (req, res) => {
 
 // 🛡️ 2. Login Paso 2: Verificación de Código 2FA (Aegis / Email / WhatsApp / Backup Code)
 const login2FA = async (req, res) => {
-  const ip = getClientIp(req);
   const { error } = AuthValidator.login2FA(req.body);
   if (error) {
     return res.status(400).json({ error: error.details[0].message });
@@ -167,13 +184,12 @@ const login2FA = async (req, res) => {
     // Emisión del Token JWT Final
     const token = generarToken(usuario);
 
-    await Log.create({
+    await logAction({
       userId: usuario._id,
       tenantId: usuario.tenantId?._id || usuario.tenantId || null,
       nickname: usuario.nickname,
       action: `login_2fa_${metodoUsado}`,
-      ip: ip,
-      userAgent: req.headers['user-agent']
+      req
     });
 
     console.log(`✅ Login 2FA exitoso (${metodoUsado}) para:`, usuario.nickname);
@@ -248,12 +264,11 @@ const solicitarCodigoCanal = async (req, res) => {
       }
     }
 
-    await Log.create({
+    await logAction({
       userId: usuario._id,
       nickname: usuario.nickname,
       action: `2fa_otp_solicitado_${canal}`,
-      ip: getClientIp(req),
-      userAgent: req.headers['user-agent']
+      req
     });
 
     console.log(`📤 [2FA] Código OTP enviado por ${canal} a ${usuario.nickname} (${destinoOculto})`);
@@ -299,7 +314,6 @@ const generar2FA = async (req, res) => {
 
 // ✅ 5. Activar 2FA formalmente tras verificar primer código
 const activar2FA = async (req, res) => {
-  const ip = getClientIp(req);
   const { error } = AuthValidator.activar2FA(req.body);
   if (error) {
     return res.status(400).json({ error: error.details[0].message });
@@ -325,12 +339,11 @@ const activar2FA = async (req, res) => {
     usuario.twoFactorBackupCodes = backupCodesHashes;
     await usuario.save();
 
-    await Log.create({
+    await logAction({
       userId: usuario._id,
       nickname: usuario.nickname,
       action: '2fa_activado',
-      ip: ip,
-      userAgent: req.headers['user-agent']
+      req
     });
 
     res.status(200).json({
@@ -345,7 +358,6 @@ const activar2FA = async (req, res) => {
 
 // 🔴 6. Desactivar 2FA
 const desactivar2FA = async (req, res) => {
-  const ip = getClientIp(req);
   const { error } = AuthValidator.desactivar2FA(req.body);
   if (error) {
     return res.status(400).json({ error: error.details[0].message });
@@ -385,12 +397,11 @@ const desactivar2FA = async (req, res) => {
     usuario.twoFactorChannelOTP = { codigoHash: null, canal: null, expira: null };
     await usuario.save();
 
-    await Log.create({
+    await logAction({
       userId: usuario._id,
       nickname: usuario.nickname,
       action: '2fa_desactivado',
-      ip: ip,
-      userAgent: req.headers['user-agent']
+      req
     });
 
     res.status(200).json({

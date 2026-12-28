@@ -119,6 +119,11 @@ export default function Inicio() {
   // Cargar datos según rol y conectar sockets de estado en vivo
   useEffect(() => {
     async function loadDashboardData() {
+      const activeToken = localStorage.getItem('token');
+      if (!activeToken) {
+        setLoadingStats(false);
+        return;
+      }
       try {
         setLoadingStats(true);
         if (['admin', 'medico', 'paciente'].includes(rol)) {

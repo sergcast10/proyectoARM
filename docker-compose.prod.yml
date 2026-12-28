@@ -9,6 +9,11 @@ services:
       - VITE_API_URL=${VITE_API_URL:-http://localhost:3000/api}
       - VITE_PORT=${PORT_FRONTEND:-5200}
 
+    # ✅ Reinicio automático y dependencia del backend
+    restart: unless-stopped
+    depends_on:
+      - backend
+
     # ✅ Red única para comunicación interna
     networks:
       - dashboard_net

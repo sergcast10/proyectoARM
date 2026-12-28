@@ -108,7 +108,7 @@ console.log('🚀 6. Sincronizando docker-compose y ejecutables...');
 if (fs.existsSync(path.join(rootDir, 'docker-compose.yml'))) {
   fs.copyFileSync(path.join(rootDir, 'docker-compose.yml'), path.join(distDir, 'docker-compose.yml'));
 }
-['INICIAR_CON_TUNEL.bat', 'INSTALADOR_AUTOMATICO_PC.bat', 'iniciar_sistema.bat', 'detener_sistema.bat'].forEach(bat => {
+['INICIAR_CON_TUNEL.bat', 'INSTALADOR_AUTOMATICO_PC.bat', 'INSTALADOR_AUTOMATICO_PODMAN.bat', 'iniciar_sistema.bat', 'detener_sistema.bat'].forEach(bat => {
   const src = path.join(rootDir, bat);
   if (fs.existsSync(src)) {
     fs.copyFileSync(src, path.join(distDir, bat));
@@ -122,43 +122,62 @@ if (fs.existsSync(path.join(rootDir, 'scripts', 'iniciar_tunel.js'))) {
 }
 console.log('   ✅ docker-compose y ejecutables listos.');
 
-// 7. Detección Inteligente de Docker y generación de .tar
-const verificarDocker = process.argv.includes('--con-docker') || process.argv.includes('--docker');
+// 7. Detección Inteligente de Docker / Podman y generación de .tar
+const verificarDocker = process.argv.includes('--con-docker') || process.argv.includes('--docker') || process.argv.includes('--podman');
 
 if (verificarDocker) {
-  console.log('\n🐳 7. Verificando estado de Docker Desktop...');
-  let dockerActivo = false;
+  console.log('\n🐳 7. Verificando estado de Docker / Podman...');
+  let motor = null;
   try {
-    execSync('docker info', { stdio: 'ignore', timeout: 6000 });
-    dockerActivo = true;
-  } catch (e) {
-    dockerActivo = false;
+    execSync('podman info', { stdio: 'ignore', timeout: 6000 });
+    motor = 'podman';
+  } catch (_) {
+    try {
+      execSync('docker info', { stdio: 'ignore', timeout: 6000 });
+      motor = 'docker';
+    } catch (_) {}
   }
 
-  if (dockerActivo) {
-    console.log('   ✅ Docker Desktop está activo.');
+  if (motor) {
+    console.log(`   ✅ Motor de contenedores detectado: ${motor.toUpperCase()}.`);
     try {
       console.log('   ⏳ Reconstruyendo imágenes de producción (dashboard-frontend, dashboard-backend, dashboard-mongo)...');
-      execSync('docker compose build frontend backend mongo', { cwd: rootDir, stdio: 'inherit' });
+      execSync(`${motor} compose build frontend backend mongo`, { cwd: rootDir, stdio: 'inherit' });
 
       console.log('   ⏳ Exportando imágenes al paquete dashboard-images.tar...');
       const tarDistPath = path.join(distDir, 'dashboard-images.tar');
       const tarRootPath = path.join(rootDir, 'dashboard-images.tar');
 
-      execSync(`docker save -o "${tarDistPath}" dashboard-frontend:latest dashboard-backend:latest dashboard-mongo:latest mongo-express:latest cloudflare/cloudflared:latest`, { cwd: rootDir, stdio: 'inherit' });
+      const imagenesCandidatas = [
+        'dashboard-frontend:latest',
+        'dashboard-backend:latest',
+        'dashboard-mongo:latest',
+        'mongo-express:latest',
+        'cloudflare/cloudflared:latest'
+      ];
+      const imagenesDisponibles = [];
+      for (const img of imagenesCandidatas) {
+        try {
+          execSync(`${motor} image inspect ${img}`, { stdio: 'ignore' });
+          imagenesDisponibles.push(img);
+        } catch (_) {}
+      }
+
+      console.log(`   📦 Empaquetando imágenes para portabilidad: ${imagenesDisponibles.join(', ')}`);
+      execSync(`${motor} save -o "${tarDistPath}" ${imagenesDisponibles.join(' ')}`, { cwd: rootDir, stdio: 'inherit' });
       
       try {
         fs.copyFileSync(tarDistPath, tarRootPath);
       } catch (errCopy) {}
 
       console.log('   🎉 ¡dashboard-images.tar exportado exitosamente!');
-    } catch (errDocker) {
-      console.warn('   ⚠️ Error durante la exportación Docker:', errDocker.message);
+    } catch (errMotor) {
+      console.warn(`   ⚠️ Error durante la exportación con ${motor}:`, errMotor.message);
     }
   } else {
-    console.log('   ℹ️  Docker Desktop no está en ejecución.');
+    console.log('   ℹ️  Ni Podman ni Docker Desktop están en ejecución.');
     console.log('   💡 Se actualizaron todos los archivos de Backend, Frontend compilado y .env.');
-    console.log('   (Nota: Si deseas regenerar el archivo monolítico dashboard-images.tar, inicia Docker Desktop y vuelve a ejecutar este script).');
+    console.log('   (Nota: Si deseas regenerar el archivo monolítico dashboard-images.tar, inicia Podman o Docker y vuelve a ejecutar este script).');
   }
 }
 

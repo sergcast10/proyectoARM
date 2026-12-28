@@ -1,7 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const { exec } = require('child_process');
-const Log = require('../models/log');
+const logAction = require('../utils/logAction');
 
 exports.obtenerGrabaciones = async (req, res) => {
   try {
@@ -43,19 +43,13 @@ exports.abrirCarpetaGrabaciones = async (req, res) => {
       fs.mkdirSync(videoDir, { recursive: true });
     }
 
-    // Registrar log
-    try {
-      await Log.create({
-        userId: req.usuario?._id || req.usuario?.id,
-        tenantId: req.usuario?.tenantId,
-        nickname: req.usuario?.nickname || 'Usuario',
-        action: 'ABRIR_CARPETA_TUTORIALES',
-        ip: req.ip || req.connection?.remoteAddress || '127.0.0.1',
-        userAgent: req.headers['user-agent'] || 'App'
-      });
-    } catch (logErr) {
-      console.warn('No se pudo registrar log:', logErr.message);
-    }
+    await logAction({
+      userId: req.usuario?._id || req.usuario?.id,
+      tenantId: req.usuario?.tenantId,
+      nickname: req.usuario?.nickname || 'Usuario',
+      action: 'ABRIR_CARPETA_TUTORIALES',
+      req
+    });
 
     // En Windows abre el Explorador de Archivos en esa carpeta
     exec(`explorer.exe "${videoDir}"`, (err) => {

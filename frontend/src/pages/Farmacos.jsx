@@ -39,6 +39,7 @@ import DispensacionModal from '@/components/DispensacionModal';
 import KardexModal from '@/components/KardexModal';
 import SyncIAModal from '@/components/SyncIAModal';
 import LocalizadorFarmaciasModal from '@/components/LocalizadorFarmaciasModal';
+import FarmacoModal from '@/components/FarmacoModal';
 import { UI } from '@/components/ui/UI';
 import { UIClasses } from '@/styles/UIClasses';
 
@@ -175,6 +176,23 @@ export default function Farmacos({ isKiosk = false }) {
       fetchFarmacosYResumen();
     } catch (e) {
       toast.error("Error al eliminar el fármaco");
+    }
+  };
+
+  const handleSaveFarmaco = async (data) => {
+    try {
+      if (editItem) {
+        await actualizarFarmaco(editItem._id, data);
+        toast.success("Fármaco e inventario actualizados");
+      } else {
+        await crearFarmaco(data);
+        toast.success("Fármaco añadido al catálogo");
+      }
+      setShowModal(false);
+      setEditItem(null);
+      fetchFarmacosYResumen();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Error al guardar fármaco");
     }
   };
 
@@ -1249,153 +1267,13 @@ export default function Farmacos({ isKiosk = false }) {
           )}
         </UI.AnimatePresence>
 
-        {/* ✏️ MODAL CREAR / EDITAR FÁRMACO */}
-        <UI.AnimatePresence>
-          {showModal && (
-            <div className={UIClasses.modals.overlay}>
-              <UI.AnimatedBox animation="modal" className={UIClasses.modals.container + " max-w-2xl"}>
-                <div className="p-6 bg-slate-900 text-white relative overflow-hidden flex justify-between items-center">
-                  <div>
-                    <h2 className="text-lg font-black text-white">
-                      {editItem ? 'Editar Medicamento & Precios' : 'Nuevo Medicamento en Catálogo'}
-                    </h2>
-                    <p className="text-xs text-slate-400">Vademécum & Farmacia Pro</p>
-                  </div>
-                  <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-white">
-                    <XCircleIcon className="w-6 h-6" />
-                  </button>
-                </div>
-
-                <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <UI.Input 
-                      label="Nombre Comercial"
-                      required
-                      value={formData.nombreComercial}
-                      onChange={(e) => setFormData({ ...formData, nombreComercial: e.target.value })}
-                      placeholder="Ej. Paracetamol Tempra"
-                    />
-                    <UI.Input 
-                      label="Nombre Genérico / Sustancia"
-                      required
-                      value={formData.nombreGenerico}
-                      onChange={(e) => setFormData({ ...formData, nombreGenerico: e.target.value })}
-                      placeholder="Ej. Paracetamol 500mg"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <UI.Input 
-                      label="Presentación"
-                      required
-                      value={formData.presentacion}
-                      onChange={(e) => setFormData({ ...formData, presentacion: e.target.value })}
-                      placeholder="Ej. Caja con 20 Tabletas"
-                    />
-                    <UI.Select 
-                      label="Categoría"
-                      value={formData.categoria}
-                      onChange={(e) => setFormData({ ...formData, categoria: e.target.value })}
-                      options={[
-                        { id: 'analgesicos', nombre: 'Analgésicos' },
-                        { id: 'antibioticos', nombre: 'Antibióticos' },
-                        { id: 'antiinflamatorios', nombre: 'Antiinflamatorios' },
-                        { id: 'antihistaminicos', nombre: 'Antihistamínicos' },
-                        { id: 'antivirales', nombre: 'Antivirales' },
-                        { id: 'cardiovasculares', nombre: 'Cardiovasculares' },
-                        { id: 'neurologicos', nombre: 'Neurológicos' },
-                        { id: 'endocrinos', nombre: 'Endocrinos' },
-                        { id: 'gastrointestinales', nombre: 'Gastrointestinales' },
-                        { id: 'otros', nombre: 'Otros' }
-                      ]}
-                    />
-                    <UI.Select 
-                      label="Control Sanitario (COFEPRIS)"
-                      value={formData.fraccionControl}
-                      onChange={(e) => setFormData({ ...formData, fraccionControl: e.target.value })}
-                      options={[
-                        { id: 'libre_venta', nombre: 'Libre Venta (OTC)' },
-                        { id: 'receta', nombre: 'Requiere Receta' },
-                        { id: 'antibiotico', nombre: 'Antibiótico (Retener)' },
-                        { id: 'controlado_f1', nombre: 'Controlado Frac. I' },
-                        { id: 'controlado_f2', nombre: 'Controlado Frac. II' },
-                        { id: 'controlado_f3', nombre: 'Controlado Frac. III' }
-                      ]}
-                    />
-                  </div>
-
-                  {/* Precios e Inventario */}
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                    <UI.Input 
-                      label="Precio Costo ($)"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={formData.precioCosto}
-                      onChange={(e) => setFormData({ ...formData, precioCosto: Number(e.target.value) })}
-                    />
-                    <UI.Input 
-                      label="Precio Venta ($)"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={formData.precioVenta}
-                      onChange={(e) => setFormData({ ...formData, precioVenta: Number(e.target.value) })}
-                    />
-                    <UI.Input 
-                      label="Stock Mínimo"
-                      type="number"
-                      min="0"
-                      value={formData.stockMinimo}
-                      onChange={(e) => setFormData({ ...formData, stockMinimo: Number(e.target.value) })}
-                    />
-                    <UI.Input 
-                      label="Ubicación Almacén"
-                      value={formData.ubicacionAlmacen}
-                      onChange={(e) => setFormData({ ...formData, ubicacionAlmacen: e.target.value })}
-                      placeholder="Ej. Estante A-2"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <UI.Input 
-                      label="Código de Barras / EAN-13"
-                      value={formData.codigoBarras}
-                      onChange={(e) => setFormData({ ...formData, codigoBarras: e.target.value })}
-                      placeholder="Ej. 7501234567890"
-                    />
-                    <UI.Input 
-                      label="Clave de Cuadro Básico / SSA"
-                      value={formData.claveInsumo}
-                      onChange={(e) => setFormData({ ...formData, claveInsumo: e.target.value })}
-                      placeholder="Ej. 010.000.0104.00"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Descripción y Propiedades</label>
-                    <textarea 
-                      value={formData.descripcion}
-                      onChange={(e) => setFormData({ ...formData, descripcion: e.target.value })}
-                      className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                      rows={2}
-                      placeholder="Propiedades farmacológicas, vía de administración..."
-                    />
-                  </div>
-
-                  <div className="flex gap-3 pt-2">
-                    <UI.Btn onClick={() => setShowModal(false)} variant="secondary" className="flex-1">
-                      Cancelar
-                    </UI.Btn>
-                    <UI.Btn type="submit" variant="primary" className="flex-1 shadow-lg shadow-indigo-100">
-                      Guardar Fármaco
-                    </UI.Btn>
-                  </div>
-                </form>
-              </UI.AnimatedBox>
-            </div>
-          )}
-        </UI.AnimatePresence>
+        {/* ✏️ MODAL CREAR / EDITAR FÁRMACO (Modularizado con Zod + React Hook Form) */}
+        <FarmacoModal
+          isOpen={showModal}
+          onClose={() => { setShowModal(false); setEditItem(null); }}
+          editItem={editItem}
+          onSave={handleSaveFarmaco}
+        />
 
         {/* 💊 MODAL DE DISPENSACIÓN DE RECETAS (FEFO) */}
         <DispensacionModal

@@ -1,8 +1,8 @@
 # Base image
 FROM node:22-alpine
 
-# ✅ Instala curl, netcat y Chromium para el Agente de WhatsApp (Puppeteer en Alpine)
-RUN apk add --no-cache \
+# ✅ Actualiza paquetes del sistema e instala dependencias requeridas
+RUN apk update && apk upgrade --no-cache && apk add --no-cache \
     curl \
     netcat-openbsd \
     chromium \

@@ -2,6 +2,7 @@ const Usuario = require('../models/usuario');
 const logAction = require('../utils/logAction');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
+const usuarioSchema = require('../validators/usuarioValidator');
 
 exports.obtenerUsuarios = catchAsync(async (req, res, next) => {
   const { campo, valor } = req.query;
@@ -23,6 +24,11 @@ exports.obtenerUsuarios = catchAsync(async (req, res, next) => {
 });
 
 exports.crearUsuario = catchAsync(async (req, res, next) => {
+  const { error } = usuarioSchema.validate(req.body);
+  if (error) {
+    return next(new AppError(error.details[0].message, 400));
+  }
+
   const { nombre, nickname, email, password, rol, referenciaId, telefono, activo } = req.body;
 
   const existeNickname = await Usuario.findOne({ nickname });

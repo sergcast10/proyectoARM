@@ -1,6 +1,5 @@
 const backupService = require('../services/backupService');
-const Log = require('../models/log');
-const getClientIp = require('../utils/obtenerIp');
+const logAction = require('../utils/logAction');
 
 /**
  * 📊 1. Obtener estadísticas actuales de la base de datos
@@ -45,24 +44,15 @@ const listarBackups = async (req, res) => {
  * 💾 3. Generar una nueva copia de seguridad
  */
 const crearBackup = async (req, res) => {
-  const ip = getClientIp(req);
   try {
     const { descripcion, incluirLogs = true } = req.body;
     const resultado = await backupService.createBackup({ descripcion, incluirLogs });
 
-    // Registro de Auditoría
-    try {
-      await Log.create({
-        userId: req.user?.id || req.usuario?.id,
-        tenantId: req.tenantId,
-        nickname: req.user?.nickname || req.usuario?.nickname || 'Administrador',
-        action: `BACKUP_CREADO: ${resultado.filename} (${resultado.tamanoLegible})`,
-        ip,
-        userAgent: req.headers['user-agent'] || 'App'
-      });
-    } catch (logErr) {
-      console.warn('⚠️ No se pudo registrar log de backup:', logErr.message);
-    }
+    await logAction({
+      nickname: req.user?.nickname || req.usuario?.nickname || 'Administrador',
+      action: `BACKUP_CREADO: ${resultado.filename} (${resultado.tamanoLegible})`,
+      req
+    });
 
     res.status(201).json({
       status: 'success',
@@ -102,7 +92,6 @@ const descargarBackup = async (req, res) => {
  * 🔄 5. Restaurar base de datos desde un archivo subido o backup existente
  */
 const restaurarBackup = async (req, res) => {
-  const ip = getClientIp(req);
   try {
     let backupPayload = null;
     const { modo = 'replace', filename } = req.body;
@@ -131,19 +120,11 @@ const restaurarBackup = async (req, res) => {
 
     const resultado = await backupService.restoreBackup(backupPayload, { modo });
 
-    // Registro de Auditoría
-    try {
-      await Log.create({
-        userId: req.user?.id || req.usuario?.id,
-        tenantId: req.tenantId,
-        nickname: req.user?.nickname || req.usuario?.nickname || 'Administrador',
-        action: `BACKUP_RESTAURADO: ${resultado.coleccionesRestauradas} colecciones, ${resultado.documentosRestaurados} docs (Modo: ${modo})`,
-        ip,
-        userAgent: req.headers['user-agent'] || 'App'
-      });
-    } catch (logErr) {
-      console.warn('⚠️ No se pudo registrar log de restauración:', logErr.message);
-    }
+    await logAction({
+      nickname: req.user?.nickname || req.usuario?.nickname || 'Administrador',
+      action: `BACKUP_RESTAURADO: ${resultado.coleccionesRestauradas} colecciones, ${resultado.documentosRestaurados} docs (Modo: ${modo})`,
+      req
+    });
 
     res.status(200).json({
       status: 'success',
@@ -163,24 +144,15 @@ const restaurarBackup = async (req, res) => {
  * 🗑️ 6. Eliminar archivo de respaldo del servidor
  */
 const eliminarBackup = async (req, res) => {
-  const ip = getClientIp(req);
   try {
     const { filename } = req.params;
     const resultado = backupService.deleteBackup(filename);
 
-    // Registro de Auditoría
-    try {
-      await Log.create({
-        userId: req.user?.id || req.usuario?.id,
-        tenantId: req.tenantId,
-        nickname: req.user?.nickname || req.usuario?.nickname || 'Administrador',
-        action: `BACKUP_ELIMINADO: ${filename}`,
-        ip,
-        userAgent: req.headers['user-agent'] || 'App'
-      });
-    } catch (logErr) {
-      console.warn('⚠️ No se pudo registrar log:', logErr.message);
-    }
+    await logAction({
+      nickname: req.user?.nickname || req.usuario?.nickname || 'Administrador',
+      action: `BACKUP_ELIMINADO: ${filename}`,
+      req
+    });
 
     res.status(200).json({
       status: 'success',

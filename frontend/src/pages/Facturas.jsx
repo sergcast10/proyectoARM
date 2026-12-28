@@ -15,7 +15,7 @@ import {
 } from '@heroicons/react/24/outline';
 import ExcelIcon from '@/assets/icons/archivoExcel.svg?react';
 import XmlIcon from '@/assets/icons/archivoXml.svg?react';
-import { cancelarFactura, listaFacturas, timbrarFactura, vistaPreviaPDF, enviarFacturaWhatsApp } from "@/api/facturas";
+import { cancelarFactura, listaFacturas, timbrarFactura, diagnosticarFactura, vistaPreviaPDF, enviarFacturaWhatsApp } from "@/api/facturas";
 import FacturaModal from '@/components/FacturaModal';
 import SendEmailModal from '@/components/ui/SendEmailModal';
 import VistaPreviaModal from '@/components/VistaPreviaModal';
@@ -147,6 +147,65 @@ export default function Facturas() {
       width: '32rem'
     });
     return result.isConfirmed;
+  };
+
+  const ejecutarDiagnostico = async (factura) => {
+    Swal.fire({
+      title: 'Auditoría Pre-Vuelo',
+      text: 'Analizando reglas SAT CFDI 4.0 y compatibilidad Facturapi...',
+      allowOutsideClick: false,
+      showConfirmButton: false,
+      didOpen: () => Swal.showLoading()
+    });
+
+    try {
+      const res = await diagnosticarFactura(factura._id);
+      const diag = res.data.diagnostico;
+      const hayErrores = diag.puntosErrores > 0;
+
+      await Swal.fire({
+        title: '🔍 Diagnóstico Pre-Vuelo CFDI 4.0',
+        html: `
+          <div class="text-left mt-2 border rounded-xl overflow-hidden text-xs max-h-96 overflow-y-auto">
+            <div class="p-3 ${hayErrores ? 'bg-amber-50 text-amber-800 border-b border-amber-200' : 'bg-emerald-50 text-emerald-800 border-b border-emerald-200'} font-bold">
+              ${hayErrores ? '⚠️ Observaciones detectadas' : '✅ 100% Listo para Producción (Sin inconsistencias)'}
+              <div class="text-[10px] font-normal mt-0.5">${diag.puntosAprobados} de ${diag.totalPuntos} puntos aprobados</div>
+            </div>
+            <table class="w-full">
+              <thead class="bg-slate-50 border-b">
+                <tr>
+                  <th class="px-3 py-2 text-slate-500 font-bold uppercase text-left">Módulo / Punto</th>
+                  <th class="px-3 py-2 text-slate-500 font-bold uppercase text-center">Estado</th>
+                  <th class="px-3 py-2 text-slate-500 font-bold uppercase text-left">Detalle</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${diag.checklist.map(item => `
+                  <tr class="${item.status === 'error' ? 'bg-red-50/30' : (item.status === 'warning' ? 'bg-amber-50/20' : '')}">
+                    <td class="px-3 py-2 font-medium text-slate-700">
+                      <span class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-bold mr-1">${item.modulo}</span>
+                      ${item.item}
+                    </td>
+                    <td class="px-3 py-2 text-center text-sm">${item.status === 'success' ? '✅' : (item.status === 'warning' ? '⚠️' : '❌')}</td>
+                    <td class="px-3 py-2 text-slate-600 italic">${item.mensaje}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `,
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: hayErrores ? '#f59e0b' : '#10b981',
+        width: '38rem'
+      });
+    } catch (error) {
+      console.error('Error al diagnosticar factura:', error);
+      Swal.fire({
+        title: 'Error de Diagnóstico',
+        text: error.response?.data?.message || 'No se pudo completar el diagnóstico',
+        icon: 'error'
+      });
+    }
   };
 
   const handleTimbrar = async (factura) => {
@@ -454,6 +513,7 @@ export default function Facturas() {
 
                   {!fila.timbrada && !fila.cancelada && (
                     <div className="flex gap-1.5">
+                      <button onClick={() => ejecutarDiagnostico(fila)} className="px-2 py-1 bg-amber-50 text-amber-700 rounded-lg text-[9px] font-black uppercase tracking-wider hover:bg-amber-100 border border-amber-200 transition-all flex items-center gap-1" title="Auditoría Fiscal Pre-Vuelo"><CheckBadgeIcon className="w-3 h-3 text-amber-600" /> Diagnóstico</button>
                       <button onClick={() => handleTimbrar(fila)} className="px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-[9px] font-black uppercase tracking-wider hover:bg-indigo-100 border border-indigo-200 transition-all flex items-center gap-1"><BoltIcon className="w-3 h-3" /> Sandbox</button>
                       <button onClick={() => handleTimbrarReal(fila)} className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-[9px] font-black uppercase tracking-wider hover:bg-red-700 shadow-md shadow-red-200 transition-all flex items-center gap-1 animate-pulse"><BoltIcon className="w-3 h-3 fill-white" /> Emitir SAT</button>
                     </div>

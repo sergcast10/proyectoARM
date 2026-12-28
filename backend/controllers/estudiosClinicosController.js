@@ -1,7 +1,6 @@
 const estudioClinico = require("../models/estudioClinico");
 const { CATALOGO_MAESTRO_LIS } = require("../constants/catalogoLIS");
-const Log = require("../models/log");
-const getClientIp = require("../utils/obtenerIp");
+const logAction = require("../utils/logAction");
 
 class EstudiosClinicosController {
   
@@ -31,7 +30,6 @@ class EstudiosClinicosController {
 
   // 🌱 2. Sembrar o restablecer catálogo estándar LIS
   sembrarCatalogo = async (req, res) => {
-    const ip = getClientIp(req);
     try {
       for (const item of CATALOGO_MAESTRO_LIS) {
         await estudioClinico.findOneAndUpdate(
@@ -43,14 +41,11 @@ class EstudiosClinicosController {
 
       const todos = await estudioClinico.find({}).sort({ area: 1, nombreAnalisis: 1 });
 
-      await Log.create({
-        userId: req.usuario?.id,
-        tenantId: req.tenantId,
+      await logAction({
         nickname: req.usuario?.nickname || 'Laboratorio',
         action: 'sembrar_catalogo_lis',
-        ip,
-        userAgent: req.headers['user-agent']
-      }).catch(err => console.warn('Aviso: No se pudo registrar log:', err.message));
+        req
+      });
 
       res.status(200).json({
         message: 'Catálogo de estudios clínicos LIS sembrado con éxito',
@@ -64,19 +59,15 @@ class EstudiosClinicosController {
 
   // 🧪 3. Crear una nueva ficha técnica de estudio clínico
   crearEstudioClinico = async (req, res) => {
-    const ip = getClientIp(req);
     try {
       const nuevoEstudioClinico = new estudioClinico(req.body);
       const guardado = await nuevoEstudioClinico.save();
 
-      await Log.create({
-        userId: req.usuario?.id,
-        tenantId: req.tenantId,
+      await logAction({
         nickname: req.usuario?.nickname || 'Laboratorio',
         action: 'crear_estudio_clinico',
-        ip,
-        userAgent: req.headers['user-agent']
-      }).catch(err => console.warn('Aviso: No se pudo registrar log:', err.message));
+        req
+      });
 
       res.status(201).json(guardado);
     } catch (error) {
@@ -88,7 +79,6 @@ class EstudiosClinicosController {
   // ✏️ 4. Actualizar ficha técnica existente
   actualizarEstudioClinico = async (req, res) => {
     const { id } = req.params;
-    const ip = getClientIp(req);
 
     try {
       const estudioActualizado = await estudioClinico.findByIdAndUpdate(
@@ -101,14 +91,11 @@ class EstudiosClinicosController {
         return res.status(404).json({ error: 'Estudio clínico no encontrado' });
       }
 
-      await Log.create({
-        userId: req.usuario?.id,
-        tenantId: req.tenantId,
+      await logAction({
         nickname: req.usuario?.nickname || 'Laboratorio',
         action: 'actualizar_estudio_clinico',
-        ip,
-        userAgent: req.headers['user-agent']
-      }).catch(err => console.warn('Aviso: No se pudo registrar log:', err.message));
+        req
+      });
 
       res.status(200).json(estudioActualizado);
     } catch (error) {
@@ -120,7 +107,6 @@ class EstudiosClinicosController {
   // 🗑️ 5. Eliminar ficha técnica
   eliminarEstudioClinico = async (req, res) => {
     const { id } = req.params;
-    const ip = getClientIp(req);
 
     try {
       const estudioEliminado = await estudioClinico.findByIdAndDelete(id);
@@ -129,14 +115,11 @@ class EstudiosClinicosController {
         return res.status(404).json({ error: 'Estudio clínico no encontrado' });
       }
 
-      await Log.create({
-        userId: req.usuario?.id,
-        tenantId: req.tenantId,
+      await logAction({
         nickname: req.usuario?.nickname || 'Laboratorio',
         action: 'eliminar_estudio_clinico',
-        ip,
-        userAgent: req.headers['user-agent']
-      }).catch(err => console.warn('Aviso: No se pudo registrar log:', err.message));
+        req
+      });
 
       res.status(200).json({ message: 'Estudio clínico eliminado con éxito' });
     } catch (error) {

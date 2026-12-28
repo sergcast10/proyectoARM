@@ -36,6 +36,8 @@ export default function Layout({ children })  {
   useEffect(() => {
     // 1. Cargar y notificar citas programadas para el día de hoy
     const cargarCitasHoy = async () => {
+      const activeToken = localStorage.getItem('token');
+      if (!activeToken) return;
       try {
         const res = await obtenerCitasHoy();
         const citasHoy = res.data?.data || [];

@@ -207,7 +207,7 @@ export default function FacturaModal({ isOpen, onClose, cotizacionPrellenada = n
   const listaCompletaClientes = useMemo(() => {
     const pg = getClientePublicoGeneral();
     return [
-      { ...pg, _id: 'publico-general', nombre: '🌍 PÚBLICO EN GENERAL' },
+      { ...pg, _id: 'publico-general', nombre: 'PÚBLICO EN GENERAL', label: '🌍 PÚBLICO EN GENERAL' },
       ...clientes
     ];
   }, [clientes, configuracion]);
@@ -519,6 +519,7 @@ export default function FacturaModal({ isOpen, onClose, cotizacionPrellenada = n
   };
 
   const capturarFactura = async (data, modoTimbrado = null) => {
+    const modo = typeof modoTimbrado === 'string' ? modoTimbrado : null;
     const payload = {
       ...data,
       cotizacionId: getValues('cotizacionId') || data.cotizacionId || cotizacionAImportar?._id || null,
@@ -534,11 +535,11 @@ export default function FacturaModal({ isOpen, onClose, cotizacionPrellenada = n
       const nuevaFactura = res.data.factura;
       
       // Si el usuario eligió timbrar de una vez
-      if (modoTimbrado) {
-        toast.info(`Iniciando timbrado ${modoTimbrado === 'produccion' ? 'REAL' : 'Sandbox'}...`);
+      if (modo) {
+        toast.info(`Iniciando timbrado ${modo === 'produccion' ? 'REAL' : 'Sandbox'}...`);
         const { timbrarFactura: apiTimbrar } = await import('@/api/facturas');
-        await apiTimbrar(nuevaFactura._id, { modo: modoTimbrado });
-        toast.success(`Factura ${modoTimbrado === 'produccion' ? 'EMITIDA REAL' : 'Simulada'} con éxito`);
+        await apiTimbrar(nuevaFactura._id, { modo });
+        toast.success(`Factura ${modo === 'produccion' ? 'EMITIDA REAL' : 'Simulada'} con éxito`);
       } else {
         toast.success('Factura guardada correctamente');
       }

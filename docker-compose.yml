@@ -19,6 +19,11 @@ services:
     volumes:
       - ./frontend/dist:/usr/share/nginx/html:ro
 
+    # ✅ Reinicio automático y dependencia del backend
+    restart: unless-stopped
+    depends_on:
+      - backend
+
     # ✅ Red única para comunicación interna
     networks:
       - dashboard_net

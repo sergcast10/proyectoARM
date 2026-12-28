@@ -4,6 +4,11 @@ const Receta = require('../models/receta');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/AppError');
 const logAction = require('../utils/logAction');
+const { 
+  crearFarmacoSchema, 
+  registrarLoteSchema, 
+  ajustarStockSchema 
+} = require('../validators/farmacoValidator');
 
 // 📋 1. Listar catálogo de fármacos con filtros y búsqueda
 exports.listarFarmacos = catchAsync(async (req, res, next) => {
@@ -24,49 +29,56 @@ exports.listarFarmacos = catchAsync(async (req, res, next) => {
     ];
   }
 
-  const farmacos = await Farmaco.find(filtro).sort({ nombreComercial: 1 });
-
-  let resultadoFinal = farmacos;
+  // 🚀 Optimización MongoDB: Filtrar stock bajo a nivel de base de datos con $expr
   if (stockBajo === 'true') {
-    resultadoFinal = farmacos.filter(f => f.stockActual <= (f.stockMinimo || 5));
+    filtro.$expr = { $lte: ['$stockActual', { $ifNull: ['$stockMinimo', 5] }] };
   }
+
+  const farmacos = await Farmaco.find(filtro).sort({ nombreComercial: 1 });
 
   res.status(200).json({ 
     status: 'success', 
-    results: resultadoFinal.length, 
-    data: resultadoFinal 
+    results: farmacos.length, 
+    data: farmacos 
   });
 });
 
-// 📊 2. Obtener Resumen y KPIs de Inventario + Alertas de Caducidad
+// 📊 2. Obtener Resumen y KPIs de Inventario + Alertas de Caducidad optimizado con Aggregation
 exports.obtenerResumenInventario = catchAsync(async (req, res, next) => {
-  const farmacos = await Farmaco.find({ activo: true });
-
   const hoy = new Date();
   const en30Dias = new Date(hoy.getTime() + 30 * 24 * 60 * 60 * 1000);
   const en60Dias = new Date(hoy.getTime() + 60 * 24 * 60 * 60 * 1000);
   const en90Dias = new Date(hoy.getTime() + 90 * 24 * 60 * 60 * 1000);
 
-  let totalFarmacos = farmacos.length;
-  let valorInventarioCosto = 0;
-  let valorInventarioVenta = 0;
-  let itemsStockBajo = [];
-  let itemsAgotados = [];
+  // 🚀 Agregación en MongoDB: Cálculos financieros instantáneos a nivel motor de base de datos
+  const [totalesAgg] = await Farmaco.aggregate([
+    { $match: { activo: true } },
+    {
+      $group: {
+        _id: null,
+        totalFarmacos: { $sum: 1 },
+        valorCosto: { $sum: { $multiply: [{ $ifNull: ['$stockActual', 0] }, { $ifNull: ['$precioCosto', 0] }] } },
+        valorVenta: { $sum: { $multiply: [{ $ifNull: ['$stockActual', 0] }, { $ifNull: ['$precioVenta', 0] }] } }
+      }
+    }
+  ]);
 
-  const lotesVencidos = [];
-  const lotesProximos30 = [];
-  const lotesProximos60 = [];
-  const lotesProximos90 = [];
+  const totalFarmacos = totalesAgg?.totalFarmacos || 0;
+  const valorInventarioCosto = totalesAgg?.valorCosto || 0;
+  const valorInventarioVenta = totalesAgg?.valorVenta || 0;
 
-  farmacos.forEach(f => {
+  // Consultar solo items agotados o con stock bajo
+  const itemsEnRiesgo = await Farmaco.find({
+    activo: true,
+    $expr: { $lte: ['$stockActual', { $ifNull: ['$stockMinimo', 5] }] }
+  }).select('nombreComercial nombreGenerico presentacion categoria stockActual stockMinimo').lean();
+
+  const itemsAgotados = [];
+  const itemsStockBajo = [];
+
+  itemsEnRiesgo.forEach(f => {
     const stock = Number(f.stockActual) || 0;
-    const precioCosto = Number(f.precioCosto) || 0;
-    const precioVenta = Number(f.precioVenta) || 0;
     const stockMin = Number(f.stockMinimo) || 5;
-
-    valorInventarioCosto += stock * precioCosto;
-    valorInventarioVenta += stock * precioVenta;
-
     if (stock === 0) {
       itemsAgotados.push({
         _id: f._id,
@@ -76,7 +88,7 @@ exports.obtenerResumenInventario = catchAsync(async (req, res, next) => {
         categoria: f.categoria,
         stockMinimo: stockMin
       });
-    } else if (stock <= stockMin) {
+    } else {
       itemsStockBajo.push({
         _id: f._id,
         nombreComercial: f.nombreComercial,
@@ -87,8 +99,20 @@ exports.obtenerResumenInventario = catchAsync(async (req, res, next) => {
         categoria: f.categoria
       });
     }
+  });
 
-    // Revisar lotes
+  // Consultar lotes solo de fármacos que tienen lotes registrados
+  const farmacosConLotes = await Farmaco.find({
+    activo: true,
+    'lotes.0': { $exists: true }
+  }).select('nombreComercial nombreGenerico presentacion lotes').lean();
+
+  const lotesVencidos = [];
+  const lotesProximos30 = [];
+  const lotesProximos60 = [];
+  const lotesProximos90 = [];
+
+  farmacosConLotes.forEach(f => {
     if (f.lotes && f.lotes.length > 0) {
       f.lotes.forEach(lote => {
         if (lote.activo === false || lote.cantidad <= 0) return;
@@ -143,6 +167,9 @@ exports.obtenerResumenInventario = catchAsync(async (req, res, next) => {
 
 // ➕ 3. Crear Fármaco
 exports.crearFarmaco = catchAsync(async (req, res, next) => {
+  const { error } = crearFarmacoSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const nuevoFarmaco = await Farmaco.create(req.body);
 
   await logAction({
@@ -193,6 +220,9 @@ exports.eliminarFarmaco = catchAsync(async (req, res, next) => {
 
 // 📦 6. Registrar Nuevo Lote (Entrada de Inventario)
 exports.registrarLote = catchAsync(async (req, res, next) => {
+  const { error } = registrarLoteSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const { numeroLote, fechaCaducidad, cantidad, precioCompra } = req.body;
   const farmaco = await Farmaco.findById(req.params.id);
   if (!farmaco) return next(new AppError('Fármaco no encontrado', 404));
@@ -258,6 +288,9 @@ exports.registrarLote = catchAsync(async (req, res, next) => {
 
 // ⚙️ 7. Ajustar Stock Manualmente o por Merma
 exports.ajustarStock = catchAsync(async (req, res, next) => {
+  const { error } = ajustarStockSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const { tipoMovimiento, cantidad, motivo, numeroLote } = req.body;
   const farmaco = await Farmaco.findById(req.params.id);
   if (!farmaco) return next(new AppError('Fármaco no encontrado', 404));

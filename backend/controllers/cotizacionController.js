@@ -13,6 +13,19 @@ const { buildSafeFilter } = require('../utils/queryUtils');
 const { generarCotizacionPDF } = require('../utils/generarCotizacionPDF');
 const { generarCotizacionExcel } = require('../utils/generarCotizacionExcel');
 const { generarTextoTicket } = require('../utils/formatUtils');
+const obtenerIp = require('../utils/obtenerIp');
+
+const registrarAuditCotizacion = (req, { action, documentId, oldData, newData }) =>
+  AuditLog.create({
+    collectionName: 'cotizaciones',
+    documentId,
+    tenantId: req.tenantId || null,
+    action,
+    user: req.user?.id || null,
+    ...(oldData !== undefined ? { oldData } : {}),
+    ...(newData !== undefined ? { newData } : {}),
+    ip: obtenerIp(req)
+  }).catch(err => console.warn(`AuditLog (${action} cotización):`, err.message));
 
 // 📋 Listar cotizaciones con filtros seguros
 exports.listarCotizaciones = catchAsync(async (req, res) => {
@@ -81,7 +94,7 @@ exports.crearCotizacion = catchAsync(async (req, res, next) => {
     const { modoCaptura } = req.body;
     const nuevaCotizacion = new Cotizacion(req.body);
 
-    const userIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+    const userIp = obtenerIp(req);
     const usuarioNombre = req.user?.nickname || req.user?.nombre || 'Usuario';
     const usuarioRol = req.user?.rol || 'operador';
 
@@ -122,15 +135,11 @@ exports.crearCotizacion = catchAsync(async (req, res, next) => {
     await nuevaCotizacion.save();
 
     // 📋 Registro en AuditLog del sistema
-    await AuditLog.create({
-        collectionName: 'cotizaciones',
-        documentId: nuevaCotizacion._id,
-        tenantId: req.tenantId || null,
+    await registrarAuditCotizacion(req, {
         action: 'CREATE',
-        user: req.user?.id || null,
-        newData: nuevaCotizacion.toObject(),
-        ip: userIp
-    }).catch(err => console.warn('AuditLog (creación cotización):', err.message));
+        documentId: nuevaCotizacion._id,
+        newData: nuevaCotizacion.toObject()
+    });
 
     await logAction({
         userId: req.user?.id || null,
@@ -212,7 +221,7 @@ exports.actualizarCotizacion = catchAsync(async (req, res, next) => {
         }
     }
 
-    const userIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+    const userIp = obtenerIp(req);
     const usuarioNombre = req.user?.nickname || req.user?.nombre || 'Usuario';
     const usuarioRol = req.user?.rol || 'operador';
     const motivo = req.body.motivoModificacion || 'Actualización de cotización';
@@ -263,16 +272,12 @@ exports.actualizarCotizacion = catchAsync(async (req, res, next) => {
     );
 
     // 📋 Registro en AuditLog
-    await AuditLog.create({
-        collectionName: 'cotizaciones',
-        documentId: cotizacionActualizada._id,
-        tenantId: req.tenantId || null,
+    await registrarAuditCotizacion(req, {
         action: 'UPDATE',
-        user: req.user?.id || null,
+        documentId: cotizacionActualizada._id,
         oldData: cotizacionExistente.toObject(),
-        newData: cotizacionActualizada.toObject(),
-        ip: userIp
-    }).catch(err => console.warn('AuditLog (actualizar cotización):', err.message));
+        newData: cotizacionActualizada.toObject()
+    });
 
     await logAction({
         userId: req.user?.id || null,
@@ -295,22 +300,18 @@ exports.eliminarCotizacion = catchAsync(async (req, res, next) => {
         return next(new AppError('No se puede eliminar una cotización que ya se encuentra facturada.', 400));
     }
 
-    const userIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+    const userIp = obtenerIp(req);
     const usuarioNombre = req.user?.nickname || req.user?.nombre || 'Usuario';
     const usuarioRol = req.user?.rol || 'operador';
 
     // Si se solicita explícitamente borrado físico definitivo (por ejemplo por admin en pruebas)
     if (permanente === 'true' && req.user?.rol === 'admin') {
         await Cotizacion.findByIdAndDelete(req.params.id);
-        await AuditLog.create({
-            collectionName: 'cotizaciones',
-            documentId: cotizacion._id,
-            tenantId: req.tenantId || null,
+        await registrarAuditCotizacion(req, {
             action: 'DELETE',
-            user: req.user?.id || null,
-            oldData: cotizacion.toObject(),
-            ip: userIp
-        }).catch(err => console.warn('AuditLog (delete permanente):', err.message));
+            documentId: cotizacion._id,
+            oldData: cotizacion.toObject()
+        });
 
         await logAction({
             userId: req.user?.id || null,
@@ -351,15 +352,11 @@ exports.eliminarCotizacion = catchAsync(async (req, res, next) => {
 
     await cotizacion.save();
 
-    await AuditLog.create({
-        collectionName: 'cotizaciones',
-        documentId: cotizacion._id,
-        tenantId: req.tenantId || null,
+    await registrarAuditCotizacion(req, {
         action: 'DELETE',
-        user: req.user?.id || null,
-        oldData: cotizacion.toObject(),
-        ip: userIp
-    }).catch(err => console.warn('AuditLog (cancelación lógica):', err.message));
+        documentId: cotizacion._id,
+        oldData: cotizacion.toObject()
+    });
 
     await logAction({
         userId: req.user?.id || null,
@@ -503,7 +500,7 @@ exports.enviarCotizacionPorCorreo = catchAsync(async (req, res, next) => {
     usuarioNombre: req.user?.nickname || req.user?.nombre || 'Usuario',
     usuarioRol: req.user?.rol || 'operador',
     fecha: new Date(),
-    ip: req.ip || '127.0.0.1',
+    ip: obtenerIp(req),
     detalles: { correo: correoFinal, enviarPDF, enviarExcel }
   });
   await cotizacion.save();
@@ -551,7 +548,7 @@ exports.cambiarValidacionCotizacion = catchAsync(async (req, res, next) => {
     usuarioNombre: req.user?.nickname || req.user?.nombre || 'Usuario',
     usuarioRol: req.user?.rol || 'operador',
     fecha: new Date(),
-    ip: req.ip || '127.0.0.1',
+    ip: obtenerIp(req),
     detalles: { total: cotizacion.total, cliente: cotizacion.cliente }
   });
 
@@ -643,7 +640,7 @@ exports.enviarCotizacionWhatsApp = catchAsync(async (req, res, next) => {
     usuarioNombre: req.user?.nickname || req.user?.nombre || 'Usuario',
     usuarioRol: req.user?.rol || 'operador',
     fecha: new Date(),
-    ip: req.ip || '127.0.0.1',
+    ip: obtenerIp(req),
     detalles: { telefono: telFinal, folio }
   });
   await cotizacion.save();
@@ -675,7 +672,7 @@ exports.cancelarCotizacion = catchAsync(async (req, res, next) => {
     return next(new AppError('No se puede cancelar una cotización que ya fue facturada ante el SAT.', 400));
   }
 
-  const userIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+  const userIp = obtenerIp(req);
   const usuarioNombre = req.user?.nickname || req.user?.nombre || 'Usuario';
   const usuarioRol = req.user?.rol || 'operador';
 
@@ -704,15 +701,11 @@ exports.cancelarCotizacion = catchAsync(async (req, res, next) => {
 
   await cotizacion.save();
 
-  await AuditLog.create({
-    collectionName: 'cotizaciones',
-    documentId: cotizacion._id,
-    tenantId: req.tenantId || null,
+  await registrarAuditCotizacion(req, {
     action: 'DELETE',
-    user: req.user?.id || null,
-    oldData: cotizacion.toObject(),
-    ip: userIp
-  }).catch(e => console.warn('Error AuditLog cancel cotizacion:', e.message));
+    documentId: cotizacion._id,
+    oldData: cotizacion.toObject()
+  });
 
   await logAction({
     userId: req.user?.id || null,
@@ -799,4 +792,4 @@ exports.obtenerResumenAuditoria = catchAsync(async (req, res, next) => {
       modificadas: cotizacionesModificadas
     }
   });
-});
+});

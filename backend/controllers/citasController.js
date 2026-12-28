@@ -3,9 +3,13 @@ const AppError = require('../utils/AppError');
 const catchAsync = require('../utils/catchAsync');
 const logAction = require('../utils/logAction');
 const whatsappService = require('../services/whatsappService');
+const { crearCitaSchema, cambiarEstadoCitaSchema } = require('../validators/citasValidator');
 
 // ➕ Crear cita (El paciente o el Admin pueden crear)
 exports.crearCita = catchAsync(async (req, res, next) => {
+  const { error } = crearCitaSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const data = { ...req.body };
   
   // Si el usuario es paciente, forzamos que el "pacienteId" de la cita sea su propio ID de referencia
@@ -118,6 +122,9 @@ exports.listarCitas = catchAsync(async (req, res, next) => {
 
 // ✏️ Actualizar estado de cita (Aprobar, Cancelar, etc.)
 exports.cambiarEstadoCita = catchAsync(async (req, res, next) => {
+  const { error } = cambiarEstadoCitaSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const { id } = req.params;
   const { estado, observaciones } = req.body;
 

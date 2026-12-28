@@ -6,6 +6,12 @@ const Organizacion = require('../models/Organizacion');
 const AppError = require('../utils/AppError');
 const catchAsync = require('../utils/catchAsync');
 const logAction = require('../utils/logAction');
+const { 
+  crearTurnoSchema, 
+  cambiarEstadoTurnoSchema, 
+  activarKioscoSchema, 
+  actualizarPinKioscoSchema 
+} = require('../validators/turnoValidator');
 
 // 📋 Obtener todos los turnos del día de hoy
 exports.obtenerTurnosHoy = catchAsync(async (req, res, next) => {
@@ -32,6 +38,9 @@ exports.obtenerTurnosHoy = catchAsync(async (req, res, next) => {
 
 // ➕ Generar un nuevo turno/ticket
 exports.crearTurno = catchAsync(async (req, res, next) => {
+  const { error } = crearTurnoSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const { nombrePaciente, paciente, medico, servicio, prioridad, consultorio, motivo } = req.body;
 
   // 🛡️ Seguridad de Dispositivo Kiosco:
@@ -132,6 +141,9 @@ exports.crearTurno = catchAsync(async (req, res, next) => {
 
 // 🔄 Cambiar estado de un turno (Llamar, Atender, Completar, Cancelar)
 exports.cambiarEstadoTurno = catchAsync(async (req, res, next) => {
+  const { error } = cambiarEstadoTurnoSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const { id } = req.params;
   const { estado, consultorio } = req.body;
 
@@ -242,6 +254,9 @@ exports.consultarTurnoPublico = catchAsync(async (req, res, next) => {
 
 // 📱 Activar y emparejar un dispositivo Kiosco/Tableta mediante PIN
 exports.activarKiosco = catchAsync(async (req, res, next) => {
+  const { error } = activarKioscoSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const { pin, nombre } = req.body;
 
   let pinValido = '1234';
@@ -391,6 +406,9 @@ exports.obtenerPinKiosco = catchAsync(async (req, res, next) => {
 
 // ✏️ Actualizar PIN de Kiosco (Solo autenticados)
 exports.actualizarPinKiosco = catchAsync(async (req, res, next) => {
+  const { error } = actualizarPinKioscoSchema.validate(req.body);
+  if (error) return next(new AppError(error.details[0].message, 400));
+
   const { pin } = req.body;
 
   if (req.tenantId) {

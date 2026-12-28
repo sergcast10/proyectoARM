@@ -15,6 +15,8 @@ router.get('/facturas/:id/pdf', auth, facturaController.descargarPDF);
 router.get('/facturas/:id/excel', auth, facturaController.descargarExcel);
 router.get('/facturas/vistaprevia/:id', auth, facturaController.vistaPreviaArchivo);
 router.post('/facturas/test-facturapi', auth, facturaController.testFacturapi);
+router.get('/facturas/:id/diagnostico', auth, facturaController.diagnosticarFactura);
+router.post('/facturas/diagnostico', auth, facturaController.diagnosticarPayloadFactura);
 router.post('/facturas/:id/enviar-correo', auth, facturaController.enviarFacturaPorCorreo);
 router.post('/facturas/:id/enviar-whatsapp', auth, facturaController.enviarFacturaWhatsApp);
 

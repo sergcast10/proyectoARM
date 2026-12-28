@@ -422,7 +422,7 @@ exports.crearPacientesLote = catchAsync(async (req, res, next) => {
             // Si ya existe por CURP, actualizarlo o recuperarlo
             let pacienteExistente = null;
             if (pacienteData.curp) {
-                pacienteExistente = await Paciente.findOne({ curp: pacienteData.curp, activo: true });
+                pacienteExistente = await paciente.findOne({ curp: pacienteData.curp, activo: true });
             }
 
             if (pacienteExistente) {
@@ -430,7 +430,7 @@ exports.crearPacientesLote = catchAsync(async (req, res, next) => {
                 await pacienteExistente.save();
                 resultados.push({ ...pacienteExistente.toObject(), _accion: 'actualizado' });
             } else {
-                const nuevo = await Paciente.create(pacienteData);
+                const nuevo = await paciente.create(pacienteData);
                 resultados.push({ ...nuevo.toObject(), _accion: 'creado' });
             }
         } catch (err) {
@@ -438,12 +438,13 @@ exports.crearPacientesLote = catchAsync(async (req, res, next) => {
         }
     }
 
-    await registrarLog(
-        req.user?._id || null,
-        'IMPORTACION_MASIVA_PACIENTES',
-        `Se registraron ${resultados.length} pacientes en lote (${errores.length} incidencias).`,
-        req.ip
-    );
+    await logAction({
+        userId: req.user?._id || req.user?.id || null,
+        nickname: req.user?.nickname || 'Sistema',
+        action: `IMPORTACION_MASIVA_PACIENTES: Se procesaron ${resultados.length} pacientes en lote (${errores.length} incidencias).`,
+        req,
+        io: req.app ? req.app.get('io') : null
+    });
 
     res.status(201).json({
         success: true,

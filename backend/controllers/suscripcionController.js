@@ -1,5 +1,7 @@
 const suscripcionService = require('../services/suscripcionService');
 const catchAsync = require('../utils/catchAsync');
+const AppError = require('../utils/AppError');
+const { simularPagoSchema, cambiarPlanSchema } = require('../validators/suscripcionValidator');
 
 /**
  * Controlador HTTP de Membresías y Suscripciones SaaS
@@ -29,7 +31,10 @@ class SuscripcionController {
   /**
    * POST /api/suscripcion/simular-pago
    */
-  simularPago = catchAsync(async (req, res) => {
+  simularPago = catchAsync(async (req, res, next) => {
+    const { error } = simularPagoSchema.validate(req.body);
+    if (error) return next(new AppError(error.details[0].message, 400));
+
     const tenantId = await this._resolveTenantId(req);
     const io = req.app.get('io');
 
@@ -52,7 +57,10 @@ class SuscripcionController {
   /**
    * PUT /api/suscripcion/cambiar-plan
    */
-  cambiarPlan = catchAsync(async (req, res) => {
+  cambiarPlan = catchAsync(async (req, res, next) => {
+    const { error } = cambiarPlanSchema.validate(req.body);
+    if (error) return next(new AppError(error.details[0].message, 400));
+
     const tenantId = await this._resolveTenantId(req);
 
     const resultado = await suscripcionService.cambiarPlan({
